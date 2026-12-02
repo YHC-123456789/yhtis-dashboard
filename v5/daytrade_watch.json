@@ -1,5 +1,5 @@
 {
- "AsOfDate": "2026-11-30",
+ "AsOfDate": "2026-12-01",
  "Rule": "收盤 50～150 元、20 日平均振幅 2%～4%、20 日平均成交值 ≥ 3 億；排除近 5 日有接近漲跌停（±9.5%）者",
  "Note": "盤後觀察名單，不是盤中訊號；當沖績效未回測。下單前請確認處置股、注意股與最新新聞。",
  "Count": 6,
@@ -8,73 +8,73 @@
    "Code": "5871",
    "Name": "中租-KY",
    "Market": "TWSE",
-   "Close": 98.5,
-   "DayPct": -1.2,
-   "DayRangePct": 3.41,
-   "AvgRange20Pct": 2.93,
+   "Close": 96.5,
+   "DayPct": -2.03,
+   "DayRangePct": 3.15,
+   "AvgRange20Pct": 2.99,
    "MaxRange20Pct": 5.2,
-   "AvgValue20": 2281672723,
-   "LotCost": 98500
+   "AvgValue20": 2405132518,
+   "LotCost": 96500
   },
   {
    "Code": "3045",
    "Name": "台灣大",
    "Market": "TWSE",
-   "Close": 124.5,
-   "DayPct": 0.81,
-   "DayRangePct": 4.86,
-   "AvgRange20Pct": 3.02,
+   "Close": 123.5,
+   "DayPct": -0.8,
+   "DayRangePct": 3.61,
+   "AvgRange20Pct": 3.09,
    "MaxRange20Pct": 4.9,
-   "AvgValue20": 1535352583,
-   "LotCost": 124500
+   "AvgValue20": 1556125682,
+   "LotCost": 123500
   },
   {
    "Code": "1216",
    "Name": "統一",
    "Market": "TWSE",
-   "Close": 77.6,
-   "DayPct": -0.39,
-   "DayRangePct": 1.93,
-   "AvgRange20Pct": 3.24,
+   "Close": 77.7,
+   "DayPct": 0.13,
+   "DayRangePct": 2.58,
+   "AvgRange20Pct": 3.23,
    "MaxRange20Pct": 5.8,
-   "AvgValue20": 1418539988,
-   "LotCost": 77600
+   "AvgValue20": 1411712548,
+   "LotCost": 77700
   },
   {
    "Code": "4904",
    "Name": "遠傳",
    "Market": "TWSE",
-   "Close": 105.0,
-   "DayPct": 0.96,
-   "DayRangePct": 2.4,
-   "AvgRange20Pct": 3.16,
+   "Close": 102.5,
+   "DayPct": -2.38,
+   "DayRangePct": 2.86,
+   "AvgRange20Pct": 3.17,
    "MaxRange20Pct": 4.9,
-   "AvgValue20": 1045514620,
-   "LotCost": 105000
+   "AvgValue20": 1078272742,
+   "LotCost": 102500
   },
   {
    "Code": "2347",
    "Name": "聯強",
    "Market": "TWSE",
-   "Close": 73.7,
-   "DayPct": 1.52,
-   "DayRangePct": 3.99,
-   "AvgRange20Pct": 3.95,
+   "Close": 72.2,
+   "DayPct": -2.04,
+   "DayRangePct": 2.17,
+   "AvgRange20Pct": 3.86,
    "MaxRange20Pct": 6.6,
-   "AvgValue20": 403716440,
-   "LotCost": 73700
+   "AvgValue20": 419653291,
+   "LotCost": 72200
   },
   {
    "Code": "5904",
    "Name": "寶雅*",
    "Market": "TPEx",
-   "Close": 69.2,
-   "DayPct": 0.73,
-   "DayRangePct": 1.75,
+   "Close": 70.7,
+   "DayPct": 2.17,
+   "DayRangePct": 2.75,
    "AvgRange20Pct": 3.91,
    "MaxRange20Pct": 9.8,
-   "AvgValue20": 323902859,
-   "LotCost": 69200
+   "AvgValue20": 321543736,
+   "LotCost": 70700
   }
  ]
 }
