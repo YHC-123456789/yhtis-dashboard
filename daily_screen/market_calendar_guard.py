@@ -24,8 +24,10 @@ def decide(now):
     """
     now = now.astimezone(ZoneInfo('Asia/Taipei'))
     today = now.date()
-    delayed_friday = today.weekday() == 5 and now.hour < 12
-    target = today - timedelta(days=1) if delayed_friday else today
+    # GitHub 排程常延遲十幾小時：週五 19:30 的排程可能到週六中午後才執行；週末手動執行也一樣。
+    # 週六、週日一律改處理前一個週五（screen.py 仍獨立核對兩市日期，資料不符就失敗、不寫入）。
+    delayed_friday = today.weekday() in (5, 6)
+    target = today - timedelta(days=today.weekday() - 4) if delayed_friday else today
     date = target.isoformat()
     closed = target.weekday() >= 5 or date in CLOSED_2026
     reason = ('DELAYED_FRIDAY_RECOVERY' if delayed_friday and not closed else
