@@ -397,25 +397,38 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
    +'<p class="minor">名單空著代表今天沒有股票同時符合全部條件；大跌後股價波動放大、跌破均線，「波動收斂」和「多頭趨勢」通常要盤整一段時間才會重新出現。</p>'
    +'<p class="source">'+esc(K.Note)+'</p></div></details>';
   c.querySelectorAll('tr[data-code]').forEach(tr=>tr.addEventListener('click',()=>{if(typeof chooseStock==='function')chooseStock(tr.dataset.code)}));}
- function mainRender(){let c=$('main-card');const anchor=$('picks-card')||$('timing-card')||$('combo-card');if(!c&&anchor){c=document.createElement('div');c.className='card';c.id='main-card';c.style.marginBottom='14px';anchor.before(c);}
-  if(!c)return;const M=I&&I.Main;if(!M){c.innerHTML='<h2 style="margin:0">主策略｜多因子紀律版</h2><p class="minor">今日未產生。</p>';return;}
-  const P=(I.Paper||{}).MAIN||{};const fx=a=>(a&&a.length)?a.map(r=>'<span class="tone t-中性">'+esc(r)+'</span>').join(' '):'<small class="minor">—</small>';
-  const buy=M.Buy.length?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>名次</th><th>股票</th><th>收盤</th><th>停損參考 -20%</th><th class="hide-m">符合因子</th><th>歷史 60 日上漲機率</th></tr></thead><tbody>'
-   +M.Buy.map(x=>'<tr data-code="'+esc(x.Code)+'" style="cursor:pointer"><td>'+x.Rank+'</td><td><b>'+esc(x.Code)+' '+esc(x.Name)+'</b><br><small class="minor">'+esc(x.Ind||'')+'</small></td><td>'+x.Close+'</td><td style="color:'+DN+'">'+x.StopRef+'</td><td class="hide-m">'+fx(x.Factors)+'</td><td>'+x.P60+'%</td></tr>').join('')+'</tbody></table></div>'
+ function mainRender(){stratRender('main-card','Main','MAIN','中期主策略',null);stratRender('long-card','Long','LONG','長期','main-card');}
+ function stratRender(cid,key,pk,label,after){let c=$(cid);const anchor=after?$(after):($('picks-card')||$('timing-card')||$('combo-card'));if(!c&&anchor){c=document.createElement('div');c.className='card';c.id=cid;c.style.marginBottom='14px';if(after)anchor.after(c);else anchor.before(c);}
+  if(!c)return;const M=I&&I[key];if(!M){c.innerHTML='<h2 style="margin:0">'+label+'</h2><p class="minor">今日未產生。</p>';return;}
+  const P=(I.Paper||{})[pk]||{};const fx=a=>(a&&a.length)?a.map(r=>'<span class="tone t-中性">'+esc(r)+'</span>').join(' '):'<small class="minor">—</small>';
+  const buy=M.Buy.length?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>名次</th><th>股票</th><th>收盤</th><th>停損參考 -20%</th><th class="hide-m">符合因子</th><th>歷史 '+(M.H||40)+' 日上漲機率</th></tr></thead><tbody>'
+   +M.Buy.map(x=>'<tr data-code="'+esc(x.Code)+'" style="cursor:pointer"><td>'+x.Rank+'</td><td><b>'+esc(x.Code)+' '+esc(x.Name)+'</b><br><small class="minor">'+esc(x.Ind||'')+'</small></td><td>'+x.Close+'</td><td style="color:'+DN+'">'+x.StopRef+'</td><td class="hide-m">'+fx(x.Factors)+'</td><td>'+(x.Prob!=null?x.Prob:x.P60)+'%</td></tr>').join('')+'</tbody></table></div>'
    :'<p class="minor">'+(M.Free?'今日沒有符合條件的新標的。':'持股已滿 '+M.MaxPos+' 檔，明日不買新股。')+'</p>';
   const hold=M.Holdings.length?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>股票</th><th>進場</th><th>報酬</th><th>停損價／距離</th><th>剩餘</th></tr></thead><tbody>'
    +M.Holdings.map(h=>'<tr data-code="'+esc(h.Code)+'" style="cursor:pointer"><td><b>'+esc(h.Code)+' '+esc(h.Name)+'</b></td><td>'+esc((h.Entry||'').slice(5))+'<br><small class="minor">'+(h.EntryPx!=null?h.EntryPx:'')+'</small></td><td>'+sp(h.Ret)+'</td><td>'+(h.StopPx!=null?'<span style="color:'+DN+'">'+h.StopPx+'</span><br><small class="minor">'+h.ToStop+'%</small>':'—')+'</td><td><small>'+(h.Left!=null?h.Left+' 天':'')+'</small>'+((h.Alert||[]).length?'<br><b style="color:#b42318">⚠ '+h.Alert.map(esc).join('、')+'</b>':'')+'</td></tr>').join('')+'</tbody></table></div>'
    :'<p class="minor">尚無持股（紙上追蹤自上線日開始累積）。</p>';
-  c.innerHTML='<div class="toolrow"><h2 style="margin:0">主策略｜多因子紀律版｜'+esc(I.AsOfDate)+' 收盤後</h2><span class="badge verified">回測年化約 21%・最大回撤約 -25%</span></div>'
-   +'<p class="minor" style="margin:6px 0">最多 20 檔、每檔約 5% 資金；隔日開盤買（開盤漲 ≥ 9.5% 不買）；收盤跌破進場價 -20% 或持有滿 60 個交易日，隔日開盤賣。</p>'
+  c.innerHTML='<div class="toolrow"><h2 style="margin:0">'+label+'｜'+esc(M.Name)+'（持有 '+(M.H||60)+' 日）｜'+esc(I.AsOfDate)+' 收盤後</h2><span class="badge verified">'+esc(M.Badge||'回測年化約 21%・最大回撤約 -25%')+'</span></div>'
+   +'<p class="minor" style="margin:6px 0">最多 20 檔、每檔約 5% 資金；隔日開盤買（開盤漲 ≥ 9.5% 不買）；收盤跌破進場價 -20% 或持有滿 '+(M.H||60)+' 個交易日，隔日開盤賣。</p>'
    +'<div class="intel-h3">明日開盤可買 <span class="badge">空位 '+M.Free+' / '+M.MaxPos+'</span></div>'+buy
    +'<p class="minor">停損參考以今日收盤估算；實際停損價＝進場價 × 0.8。</p>'
    +'<div class="intel-h3">目前持有（紙上追蹤） <span class="badge">'+M.Holdings.length+' 檔</span></div>'+hold
    +'<details class="more"><summary>紀律規則、回測與追蹤成果</summary><div><ol style="margin:6px 0 6px 18px;padding:0">'+M.Rules.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ol><p class="source">'+esc(M.Backtest)+'</p>'
-   +'<p class="minor">紙上追蹤'+(P.ByDate&&P.ByDate.length?'自 '+esc(P.ByDate[0].Date)+' 起':'自上線日起')+'：已進場 '+(P.Entered||0)+' 筆、已出場 '+(P.Closed||0)+' 筆、帳戶報酬（簡算）'+sp(P.AcctRet)+'。原有名單（S1、S2、V5、穩健組、積極組、多因子排行）照常保留在下方。</p></div></details>';
+   +'<p class="minor">紙上追蹤'+(P.ByDate&&P.ByDate.length?'自 '+esc(P.ByDate[0].Date)+' 起':'自上線日起')+'：已進場 '+(P.Entered||0)+' 筆、已出場 '+(P.Closed||0)+' 筆、帳戶報酬（簡算）'+sp(P.AcctRet)+'。三層系統：短期＝漲停隔日沖觀察（理論值）、中期＝主策略 40 日、長期＝120 日；原有名單（S1、S2、V5、穩健組、積極組、多因子排行）照常保留。</p></div></details>';
+  c.querySelectorAll('tr[data-code]').forEach(tr=>tr.addEventListener('click',()=>{if(typeof chooseStock==='function')chooseStock(tr.dataset.code)}));}
+ function luonRender(){let c=$('luon-card');const anchor=$('track-card')||$('combo-card');if(!c&&anchor){c=document.createElement('div');c.className='card';c.id='luon-card';c.style.marginBottom='14px';anchor.after(c);}
+  if(!c)return;const L=I&&I.Luon;if(!L){c.innerHTML='<h2 style="margin:0">短期｜漲停隔日沖觀察</h2><p class="minor">今日未產生。</p>';return;}const E=L.Eval||{};
+  const tb=L.Today.length?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>#</th><th>股票</th><th>收盤</th><th>開盤漲幅</th><th>今日成交值</th><th class="hide-m">營收轉強</th></tr></thead><tbody>'
+   +L.Today.map(x=>'<tr data-code="'+esc(x.Code)+'" style="cursor:pointer"><td>'+x.Rank+'</td><td><b>'+esc(x.Code)+' '+esc(x.Name)+'</b><br><small class="minor">'+esc(x.Ind||'')+'</small></td><td>'+x.Close+'</td><td>'+x.OpenChg+'%</td><td>'+x.ValToday+' 億</td><td class="hide-m">'+(x.Rev?'✓':'')+'</td></tr>').join('')+'</tbody></table></div>'
+   :'<p class="minor">今天沒有盤中攻漲停的股票。</p>';
+  const rec=(E.Recent||[]).length?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>訊號日</th><th>股票</th><th>隔天開盤</th><th>隔天收盤</th></tr></thead><tbody>'+E.Recent.slice(0,20).map(r=>'<tr><td>'+esc(r.Date.slice(5))+'</td><td>'+esc(r.Code)+' '+esc(r.Name)+'</td><td>'+sp(r.CO)+'</td><td>'+sp(r.CC)+'</td></tr>').join('')+'</tbody></table></div>':'';
+  c.innerHTML='<div class="toolrow"><h2 style="margin:0">短期｜漲停隔日沖觀察｜'+esc(I.AsOfDate)+'</h2><span class="badge">理論值・僅供觀察</span></div>'
+   +'<p class="minor" style="margin:6px 0;color:#b42318">⚠ '+esc(L.Warning)+'</p>'
+   +'<div class="intel-h3">今日盤中攻漲停 <span class="badge">'+L.Count+' 檔</span></div>'+tb
+   +'<div class="intel-h3">前瞻追蹤（收盤價買 → 隔天開盤賣）</div><p class="minor">已記錄 '+(E.Signals||0)+' 筆'+(E.Signals?'：隔天開盤平均 '+sp(E.AvgCO)+'、扣成本後 '+sp(E.NetCO)+'、扣成本後勝率 '+E.WinCO+'%；隔天收盤平均 '+sp(E.AvgCC):'')+'。</p>'+rec
+   +'<details class="more"><summary>規則與回測</summary><div><p>'+esc(L.Rule)+'</p><p class="source">'+esc(L.Backtest)+'</p></div></details>';
   c.querySelectorAll('tr[data-code]').forEach(tr=>tr.addEventListener('click',()=>{if(typeof chooseStock==='function')chooseStock(tr.dataset.code)}));}
  function trackRender(){let c=$('track-card');const anchor=$('combo-card');if(!c&&anchor){c=document.createElement('div');c.className='card';c.id='track-card';c.style.marginBottom='14px';anchor.after(c);}
-  if(!c||!I||!I.Paper)return;const P=I.Paper,NM={MAIN:'主策略・多因子紀律版',STEADY:'選股・穩健組',AGGR:'選股・積極組',TOP:'多因子前 20 名',S2:'S2 營收＋新高',S1:'S1 營收＋漲停'};const ks=['MAIN','STEADY','AGGR','TOP','S2','S1'].filter(k=>P[k]&&P[k].Signals);
+  if(!c||!I||!I.Paper)return;const P=I.Paper,NM={MAIN:'中期主策略・多因子紀律版',LONG:'長期・多因子穩健版',STEADY:'選股・穩健組',AGGR:'選股・積極組',TOP:'多因子前 20 名',S2:'S2 營收＋新高',S1:'S1 營收＋漲停'};const ks=['MAIN','LONG','STEADY','AGGR','TOP','S2','S1'].filter(k=>P[k]&&P[k].Signals);
   const show=c.dataset.all?999:10;
   c.innerHTML='<div class="toolrow"><h2 style="margin:0">篩選成果追蹤｜到 '+esc(I.AsOfDate)+'</h2><span class="badge">實際記錄・前瞻驗證</span></div>'
    +'<div class="intel-wrap"><table class="intel-tbl" style="margin-top:8px"><thead><tr><th>名單</th><th>已進場</th><th>賺錢</th><th>平均報酬</th><th>同期大盤</th><th>贏大盤</th></tr></thead><tbody>'
@@ -424,7 +437,7 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
      return '<div class="intel-h3">'+NM[k]+'（依報酬由高到低）</div>'
       +(p.ByDate.length?'<p class="minor" style="margin:0 0 6px">'+p.ByDate.map(b=>esc(b.Date.slice(5))+' 名單 '+b.N+' 檔：平均 '+sp(b.Ret)+'，大盤 '+sp(b.Mkt)).join('；')+'</p>':'')
       +(tr.length?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>股票</th><th>訊號日</th><th>報酬</th><th>停損價／距離</th><th class="hide-m">同期大盤</th><th>狀態</th></tr></thead><tbody>'
-      +tr.slice(0,show).map(t=>'<tr data-code="'+esc(t.Code)+'"><td><b>'+esc(t.Code)+' '+esc(t.Name)+'</b>'+(t.Rank?'<br><small class="minor">當日第 '+t.Rank+' 名</small>':'')+'</td><td>'+esc(t.Date.slice(5))+'<br><small class="minor">進場 '+esc((t.Entry||'').slice(5))+'</small></td><td>'+sp(t.Ret)+'</td><td>'+(t.StopPx?'<span style="color:'+DN+'">'+t.StopPx+'</span><br><small class="minor">'+t.ToStop+'%</small>':'—')+'</td><td class="hide-m">'+sp(t.Mkt)+'</td><td><small>'+esc(t.Status)+(t.Exit?' '+esc(t.Exit.slice(5)):'')+(t.Held!=null?'<br>第 '+t.Held+'／'+(k==='MAIN'?60:120)+' 天':'')+'</small>'+((t.Alert||[]).length?'<br><b style="color:#b42318">⚠ '+t.Alert.map(esc).join('、')+'</b>':'')+'</td></tr>').join('')+'</tbody></table></div>':'')
+      +tr.slice(0,show).map(t=>'<tr data-code="'+esc(t.Code)+'"><td><b>'+esc(t.Code)+' '+esc(t.Name)+'</b>'+(t.Rank?'<br><small class="minor">當日第 '+t.Rank+' 名</small>':'')+'</td><td>'+esc(t.Date.slice(5))+'<br><small class="minor">進場 '+esc((t.Entry||'').slice(5))+'</small></td><td>'+sp(t.Ret)+'</td><td>'+(t.StopPx?'<span style="color:'+DN+'">'+t.StopPx+'</span><br><small class="minor">'+t.ToStop+'%</small>':'—')+'</td><td class="hide-m">'+sp(t.Mkt)+'</td><td><small>'+esc(t.Status)+(t.Exit?' '+esc(t.Exit.slice(5)):'')+(t.Held!=null?'<br>第 '+t.Held+'／'+(k==='MAIN'?((I.Main&&I.Main.H)||60):k==='LONG'?((I.Long&&I.Long.H)||120):120)+' 天':'')+'</small>'+((t.Alert||[]).length?'<br><b style="color:#b42318">⚠ '+t.Alert.map(esc).join('、')+'</b>':'')+'</td></tr>').join('')+'</tbody></table></div>':'')
       +(wait.length?'<p class="minor">待進場／未成交：'+wait.map(t=>esc(t.Code+' '+t.Name)+'（'+esc(t.Status)+'）').join('、')+'</p>':'');}).join('')
    +(!c.dataset.all?'<button class="btn" id="track-all" style="margin-top:8px">顯示全部</button>':'')
    +'<details class="more"><summary>說明</summary><div>每天收盤後自動記錄多因子前 20 名、S1、S2；以隔日開盤價進場（開盤漲 ≥9.5% 視為買不到），盤中觸及 -8% 停損，不設停利、最長 120 日。持有中以最新收盤計算。「同期大盤」＝同一進場日開盤到同一天，全市場股票等權平均。同一名單同一股票 20 個交易日內只算第一次。11/09 的多因子名單由網站版本紀錄補回；記錄天數還很少，結果僅供觀察，需累積數月才有參考價值。</div></details>';
@@ -507,7 +520,7 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
   const open=!!st.news;f.classList.toggle('open',open);f.firstChild.setAttribute('aria-expanded',open);
   f.firstChild.addEventListener('click',()=>{const o=!f.classList.contains('open');f.classList.toggle('open',o);f.firstChild.setAttribute('aria-expanded',o);try{const s=JSON.parse(localStorage.getItem('yhtis.fold.v1')||'{}');s.news=o;localStorage.setItem('yhtis.fold.v1',JSON.stringify(s))}catch(e){}});
   const get=u=>fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
-  Promise.all([get('./v5/intel_latest.json'),get('./daily_screen/latest.json')]).then(([x,ds])=>{I=x;window.YHTIS_INTEL=x;render(ds&&ds.AsOfDate);dtRender();comboRender();timingRender();picksRender();mainRender();sectorRender();trackRender();if(window.YHTIS_WATCH_CARD)window.YHTIS_WATCH_CARD();
+  Promise.all([get('./v5/intel_latest.json'),get('./daily_screen/latest.json')]).then(([x,ds])=>{I=x;window.YHTIS_INTEL=x;render(ds&&ds.AsOfDate);dtRender();comboRender();timingRender();picksRender();mainRender();sectorRender();trackRender();luonRender();if(window.YHTIS_WATCH_CARD)window.YHTIS_WATCH_CARD();
    if(typeof selected!=='undefined'&&selected)stockCard(selected);});
   const prev0=window.YHTIS_V5_FOR;if(!(prev0&&prev0.__intel)){window.YHTIS_V5_FOR=function(code){if(prev0)prev0.apply(this,arguments);stockCard(code)};window.YHTIS_V5_FOR.__intel=1;}
  }
@@ -525,7 +538,7 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
 </style>
 <script id="YHTIS_SUBNAV_V1">
 (function(){'use strict';
- const SECS=[['all','全部'],['main','主策略','main-card'],['watch','自選','watch-card'],['picks','今日選股','picks-card'],['combo','多因子','combo-card'],['track','持股・成績','track-card'],['more','更多資料','more-fold']];
+ const SECS=[['all','全部'],['luon','短期','luon-card'],['main','中期','main-card'],['long','長期','long-card'],['watch','自選','watch-card'],['picks','今日選股','picks-card'],['combo','多因子','combo-card'],['track','持股・成績','track-card'],['more','更多資料','more-fold']];
  const MORE=['timing-card','intel-card','fold-sector','fold-news','today-card','fold-v5','fold-rank','fold-market'];
  const KEY='yhtis.subnav.v1';let cur='all';try{cur=localStorage.getItem(KEY)||'all'}catch(e){}if(!SECS.some(x=>x[0]===cur))cur='all';
  function moreFold(d){let f=document.getElementById('more-fold');if(!f){f=document.createElement('section');f.className='fold';f.id='more-fold';

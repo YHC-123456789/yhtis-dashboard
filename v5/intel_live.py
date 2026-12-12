@@ -52,15 +52,20 @@ MIN_VAL20 = 5e7
 MIN_BARS = 252
 MAXH = 120
 DT_STATS = ROOT / 'v5/backtest/dt_stats.json'
+MAIN_CELLS = ROOT / 'v5/backtest/main_cells.json'
+LONG_CELLS = ROOT / 'v5/backtest/long_cells.json'  # 長期版：120 日統計  # 主策略：6 因子組合 40 日統計（2019–2024 建表，本機 main_cells40.py 產生）
 COMBO = ROOT / 'v5/backtest/combo_prob.json'
 TIMING = ROOT / 'v5/backtest/timing_stats.json'
 ENTRY = ROOT / 'v5/backtest/entry_stats.json'
 FACTOR_NAMES = {'NH': '近52週高', 'REV': '營收轉強', 'TR': '多頭趨勢', 'RS': '強於大盤', 'LU': '近20日漲停', 'SQ': '波動收斂'}
 MAIN_MAXPOS = 20      # 主策略（多因子紀律版）：最多 20 檔，每檔約 5% 資金，全額投入
 MAIN_STOP = 0.20      # 收盤跌破進場價 -20%，隔日開盤賣
-MAIN_MAXH = 60        # 最長持有 60 個交易日，到期隔日開盤賣
+MAIN_MAXH = 40        # 最長持有 40 個交易日，到期隔日開盤賣（hold_test：30–50 日皆優於 60 日，取中間 40）
 MAIN_GAP = 20         # 同一檔 20 個交易日內不重複買
 MAIN_RECORD = 40      # 每日記錄排名前 40 名（紙上追蹤依序補滿空位）
+LONG_MAXH = 120       # 長期版：同規則，最長持有 120 個交易日（hold_test：年化 18.5%、回撤 -22.5%，勝率 62%）
+LUON_RECORD = 30      # 漲停隔日沖觀察：每日記錄前 30 檔
+LUON_COST = 0.00485   # 隔日沖每次來回成本（不適用當沖減半稅）
 DT_MIN_VAL20 = 3e8  # 當沖名單：20 日均成交值 >= 3 億
 
 
@@ -581,14 +586,14 @@ def paper_eval(rows, days, feat, per=None):
     return out
 
 
-def paper_main(rows, days, feat, per, today_list):
+def paper_main(rows, days, feat, per, today_list, strat='MAIN', maxh=MAIN_MAXH):
     """主策略紙上追蹤（帳戶模擬）：依記錄日、名次依序補滿 20 個空位；隔日開盤買（開盤漲 ≥9.5% 不買）；
-    收盤 ≤ 進場價 × 0.8 → 隔日開盤賣；滿 60 個交易日 → 隔日開盤賣；同一檔 20 個交易日內不重複買。
+    收盤 ≤ 進場價 × 0.8 → 隔日開盤賣；滿 maxh 個交易日 → 隔日開盤賣；同一檔 20 個交易日內不重複買。
     與 compare_all.py 回測（COMBO 2019–2024 機率表＋紀律規則＋全額投入）相同規則。"""
     pos_g = {d: i for i, d in enumerate(days)}
     sig = {}
     for r in rows:
-        if r['strategy'] == 'MAIN':
+        if r['strategy'] == strat:
             sig.setdefault(r['date'], []).append(r)
     trades, last_buy = [], {}
     for d in sorted(sig):
@@ -619,19 +624,19 @@ def paper_main(rows, days, feat, per, today_list):
             t = {'Date': d, 'Code': c, 'Name': r['name'], 'Rank': int(r['rank']), 'Entry': F['dates'][e], '_eg': eg, '_xg': None}
             res = None
             stop_hit = None
-            for k in range(e, min(e + MAIN_MAXH, n)):
+            for k in range(e, min(e + maxh, n)):
                 if F['C'][k] <= px * (1 - MAIN_STOP):
                     stop_hit = k
                     if k + 1 < n:
                         res = (F['O'][k + 1] / px - 1, k + 1, '停損')
                     break
-            if res is None and stop_hit is None and e + MAIN_MAXH < n:
-                res = (F['O'][e + MAIN_MAXH] / px - 1, e + MAIN_MAXH, '滿 60 日')
+            if res is None and stop_hit is None and e + maxh < n:
+                res = (F['O'][e + maxh] / px - 1, e + maxh, f'滿 {maxh} 日')
             if res:
                 t.update({'Status': res[2], 'Exit': F['dates'][res[1]], 'Ret': round(res[0] * 100, 2), '_xg': pos_g.get(F['dates'][res[1]])})
             else:
                 held = n - e
-                t.update({'Status': '持有中', 'Ret': round((F['C'][-1] / px - 1) * 100, 2), 'Held': held, 'Left': MAIN_MAXH - held})
+                t.update({'Status': '持有中', 'Ret': round((F['C'][-1] / px - 1) * 100, 2), 'Held': held, 'Left': maxh - held})
                 raw = per.get(c)
                 if raw and len(raw) == n:
                     stop_raw = round(px * (1 - MAIN_STOP) * raw[-1][4] / F['C'][-1], 2)
@@ -639,7 +644,7 @@ def paper_main(rows, days, feat, per, today_list):
                 alerts = []
                 if stop_hit is not None:
                     alerts.append('明日開盤停損賣出')
-                elif held >= MAIN_MAXH:
+                elif held >= maxh:
                     alerts.append('明日開盤到期賣出')
                 elif t.get('ToStop', -99) > -3:
                     alerts.append('接近停損')
@@ -668,6 +673,30 @@ def paper_main(rows, days, feat, per, today_list):
             'AvgMkt': None, 'Beat': 0, 'AcctRet': acct,
             'ByDate': [{'Date': d, 'N': len(v), 'Ret': round(sum(x['Ret'] for x in v) / len(v), 2), 'Mkt': None} for d, v in sorted(bydate.items())],
             'Trades': trades[-120:], 'Holdings': held, 'Buy': buy, 'Free': free}
+
+
+def luon_eval(rows, feat):
+    """漲停隔日沖觀察：訊號日收盤價買（理論值，成交與否未知）→ 隔天開盤賣（另列隔天收盤）。成本 LUON_COST。"""
+    out, bydate = [], {}
+    for r in rows:
+        if r['strategy'] != 'LUON':
+            continue
+        F = feat.get(r['code'])
+        i = F['idx'].get(r['date']) if F else None
+        if i is None or i + 1 >= len(F['O']):
+            continue
+        co, cc = F['O'][i + 1] / F['C'][i] - 1, F['C'][i + 1] / F['C'][i] - 1
+        t = {'Date': r['date'], 'Code': r['code'], 'Name': r['name'], 'Rank': int(r['rank']), 'Next': F['dates'][i + 1],
+             'CO': round(co * 100, 2), 'CC': round(cc * 100, 2)}
+        out.append(t)
+        bydate.setdefault(r['date'], []).append(t)
+    n = len(out)
+    avg = lambda k, v: round(sum(x[k] for x in v) / len(v), 2) if v else None
+    return {'Signals': n, 'AvgCO': avg('CO', out), 'AvgCC': avg('CC', out),
+            'WinCO': round(sum(x['CO'] > LUON_COST * 100 for x in out) / n * 100, 1) if n else None,
+            'NetCO': round(avg('CO', out) - LUON_COST * 100, 2) if n else None,
+            'ByDate': [{'Date': d, 'N': len(v), 'CO': avg('CO', v), 'CC': avg('CC', v)} for d, v in sorted(bydate.items())][-30:],
+            'Recent': sorted(out, key=lambda x: (x['Date'], x['Rank']), reverse=True)[:40]}
 
 
 def dmi_series(H, L, C, n=14):
@@ -927,28 +956,59 @@ def main(argv=None):
     except Exception as e:
         log.append(f'多因子排行未產生：{type(e).__name__}: {str(e)[:120]}')
 
-    # 主策略：多因子紀律版（排序用 combo_prob.json 的 2019–2024 建表機率；回測 compare_all.py：
-    # 2019–2026 年化約 21%、帳戶最大回撤約 -25%；2025–2026 檢驗期 28% / -17%）
-    main_list = []
-    try:
-        CBb = json.loads(COMBO.read_text(encoding='utf-8'))
+    # 主策略：多因子紀律版（排序用 main_cells.json：2019–2024 各 6 因子組合「隔日開盤買、40 日後開盤賣」的上漲機率；
+    # 回測 hold_test.py：2019–2026 年化約 33%、帳戶最大回撤約 -28%；2025–2026 檢驗期 43% / -21%；30–50 日皆 28–35%）
+    def cell_list(path):
+        CT = json.loads(path.read_text(encoding='utf-8'))
+        out = []
         for c, v in (elig.items() if combo else []):
-            cell = sum((1 << i) for i, f in enumerate(CBb['factors']) if v[f])
-            st = CBb['cells'].get(str(cell))
-            if not st or (st.get('n60_build') or 0) < 500 or st.get('up60_build') is None:
+            cell = sum((1 << i) for i, f in enumerate(CT['factors']) if v[f])
+            st = CT['cells'].get(str(cell))
+            if not st or st['n'] < CT.get('min_n', 500):
                 continue
             close = per[c][-1][4]
-            main_list.append({'Code': c, 'Name': names[c][0], 'Ind': IND.get(c, ''), 'Close': close,
-                              'Factors': [FACTOR_NAMES[f] for f in CBb['factors'] if v[f]],
-                              'P60': round(st['up60_build'] * 100, 1), 'M60': round((st.get('m60_build') or 0) * 100, 1),
-                              'R60': round(v['r60'] * 100, 1), 'Val20': round(v['val20'] / 1e8, 2),
-                              'StopRef': round(close * (1 - MAIN_STOP), 2),
-                              '_k': (-st['up60_build'], -(st.get('m60_build') or 0), -v['r60'], c)})
-        main_list.sort(key=lambda x: x['_k'])
-        for i, x in enumerate(main_list, 1):
+            out.append({'Code': c, 'Name': names[c][0], 'Ind': IND.get(c, ''), 'Close': close,
+                        'Factors': [FACTOR_NAMES[f] for f in CT['factors'] if v[f]],
+                        'Prob': round(st['up'] * 100, 1), 'Mean': round(st['m'] * 100, 1),
+                        'R60': round(v['r60'] * 100, 1), 'Val20': round(v['val20'] / 1e8, 2),
+                        'StopRef': round(close * (1 - MAIN_STOP), 2),
+                        '_k': (-st['up'], -st['m'], -v['r60'], c)})
+        out.sort(key=lambda x: x['_k'])
+        for i, x in enumerate(out, 1):
             x.pop('_k'); x['Rank'] = i
+        return out, int(CT['H'])
+
+    main_list, main_h = [], MAIN_MAXH
+    try:
+        main_list, main_h = cell_list(MAIN_CELLS)
     except Exception as e:
         log.append(f'主策略名單未產生：{type(e).__name__}: {str(e)[:120]}')
+    long_list, long_h = [], LONG_MAXH
+    try:
+        long_list, long_h = cell_list(LONG_CELLS)
+    except Exception as e:
+        log.append(f'長期名單未產生：{type(e).__name__}: {str(e)[:120]}')
+
+    # 漲停隔日沖觀察（理論值）：今日「盤中攻漲停」（收漲停、開盤未漲停），20 日均成交值 >= 5,000 萬，依今日成交值排序。
+    # limitup_test.py（2019–2026）：收盤買→隔日開盤賣 每筆平均 +2.2%（未扣成本）、扣成本後勝率 69%；但收漲停多半買單排隊，實際成交率未知。
+    luon_list = []
+    try:
+        for c, rows in per.items():
+            if rows[-1][0] != asof or len(rows) < 21:
+                continue
+            d, o, h, l, cl, ref, v = rows[-1]
+            base = ref or rows[-2][4]
+            val20 = sum(r[4] * r[6] for r in rows[-20:]) / 20
+            if not base or val20 < MIN_VAL20 or cl / base - 1 < 0.095 or o / base - 1 >= 0.095:
+                continue
+            luon_list.append({'Code': c, 'Name': names[c][0], 'Ind': IND.get(c, ''), 'Close': cl, 'Chg': round((cl / base - 1) * 100, 2),
+                              'OpenChg': round((o / base - 1) * 100, 2), 'ValToday': round(cl * v / 1e8, 2), 'Val20': round(val20 / 1e8, 2),
+                              'Rev': bool(rev_now.get(c, {}).get('REV'))})
+        luon_list.sort(key=lambda x: (-x['ValToday'], x['Code']))
+        for i, x in enumerate(luon_list, 1):
+            x['Rank'] = i
+    except Exception as e:
+        log.append(f'漲停隔日沖觀察未產生：{type(e).__name__}: {str(e)[:120]}')
 
     # 選股：組合搜尋（v5/backtest/combo_search.py，260 組，2019–2024 挑選、2025–2026 驗證）選出的兩組
     picks = None
@@ -1091,7 +1151,7 @@ def main(argv=None):
         rd = reff(latest_ym)
         window = {'RevYM': latest_ym, 'From': rd.isoformat(), 'To': (rd + timedelta(days=7)).isoformat(), 'Active': 0 <= (asof_d - rd).days <= 7}
     pk = {g['Key']: g['List'][:10] for g in (picks or {}).get('Groups', [])}
-    paper_rows = paper_record(asof, {'MAIN': main_list[:MAIN_RECORD], 'TOP': (combo['Top'][:20] if combo else []), 'S1': s1, 'S2': s2, 'STEADY': pk.get('STEADY', []), 'AGGR': pk.get('AGGR', [])}) if not a.asof else []
+    paper_rows = paper_record(asof, {'MAIN': main_list[:MAIN_RECORD], 'LONG': long_list[:MAIN_RECORD], 'LUON': luon_list[:LUON_RECORD], 'TOP': (combo['Top'][:20] if combo else []), 'S1': s1, 'S2': s2, 'STEADY': pk.get('STEADY', []), 'AGGR': pk.get('AGGR', [])}) if not a.asof else []
     paper = paper_eval(paper_rows, days, feat, per)
     main = None
     try:
@@ -1100,16 +1160,48 @@ def main(argv=None):
                 paper_rows = list(csv.DictReader(fh))
         pm = paper_main(paper_rows, days, feat, per, main_list)
         paper['MAIN'] = {k: v for k, v in pm.items() if k not in ('Holdings', 'Buy', 'Free')}
-        main = {'Name': '多因子紀律版', 'Count': len(main_list), 'Top': main_list[:30], 'Buy': pm['Buy'], 'Free': pm['Free'],
+        main = {'Name': '多因子紀律版', 'Term': '中期', 'H': main_h, 'Count': len(main_list), 'Top': main_list[:30], 'Buy': pm['Buy'], 'Free': pm['Free'],
                 'Holdings': pm['Holdings'], 'MaxPos': MAIN_MAXPOS,
-                'Rules': ['選股：4 碼普通股、20 日均成交值 ≥ 5,000 萬；依 6 因子組合（近52週高、營收轉強、多頭趨勢、強於大盤、近20日漲停、波動收斂）2019–2024 的 60 日上漲機率排序',
+                'Badge': '回測年化約 30%・最大回撤約 -28%',
+                'Rules': [f'選股：4 碼普通股、20 日均成交值 ≥ 5,000 萬；依 6 因子組合（近52週高、營收轉強、多頭趨勢、強於大盤、近20日漲停、波動收斂）2019–2024 的 {main_h} 日上漲機率排序',
                           '持股：最多 20 檔，每檔約 5% 資金，全額投入',
                           '進場：訊號隔日開盤買；開盤漲 ≥ 9.5% 不買；同一檔 20 個交易日內不重複買',
-                          '出場：收盤跌破進場價 -20% → 隔日開盤賣；否則持有滿 60 個交易日 → 隔日開盤賣',
+                          f'出場：收盤跌破進場價 -20% → 隔日開盤賣；否則持有滿 {MAIN_MAXH} 個交易日 → 隔日開盤賣',
                           '紀律：不追加、不攤平、不因消息提早賣，只照上面規則'],
-                'Backtest': '2019–2026 帳戶模擬（扣成本 0.485%、未計滑價）：年化約 21%、最大回撤約 -25%、最差單年約 -8%（2022）；2025–2026 為未參與建表的檢驗期：年化 28%、回撤 -17%。同期大盤等權：年化 14%、回撤 -31%。回測不保證未來。'}
+                'Backtest': f'2019–2026 帳戶模擬（扣成本 0.485%、未計滑價）：持有 {MAIN_MAXH} 日版年化約 33%、最大回撤約 -28%、2022 年 -1.5%；2025–2026 為未參與建表的檢驗期：年化 43%、回撤 -21%。持有 30～50 日皆在 28～35%（舊版 60 日為 23% / -23%），保守預期年化約 28～30%。同期大盤等權：年化 14%、回撤 -31%。回測不保證未來。'}
     except Exception as e:
         log.append(f'主策略追蹤未產生：{type(e).__name__}: {str(e)[:120]}')
+    long_ = None
+    try:
+        if not paper_rows and PAPER.exists():
+            with PAPER.open(encoding='utf-8') as fh:
+                paper_rows = list(csv.DictReader(fh))
+        pl = paper_main(paper_rows, days, feat, per, long_list, 'LONG', LONG_MAXH)
+        paper['LONG'] = {k: v for k, v in pl.items() if k not in ('Holdings', 'Buy', 'Free')}
+        long_ = {'Name': '多因子穩健版', 'Term': '長期', 'H': long_h, 'Count': len(long_list), 'Top': long_list[:30], 'Buy': pl['Buy'], 'Free': pl['Free'],
+                 'Holdings': pl['Holdings'], 'MaxPos': MAIN_MAXPOS,
+                 'Badge': '回測年化約 18%・最大回撤約 -23%',
+                 'Rules': [f'選股：同主策略的 6 因子組合，改依 2019–2024 的 {long_h} 日上漲機率排序',
+                           '持股：最多 20 檔，每檔約 5% 資金（用另一筆資金，不和中期主策略共用）',
+                           '進場：訊號隔日開盤買；開盤漲 ≥ 9.5% 不買；同一檔 20 個交易日內不重複買',
+                           f'出場：收盤跌破進場價 -20% → 隔日開盤賣；否則持有滿 {LONG_MAXH} 個交易日 → 隔日開盤賣',
+                           '紀律：不追加、不攤平、不因消息提早賣，只照上面規則'],
+                 'Backtest': f'2019–2026 帳戶模擬（扣成本 0.485%、未計滑價）：持有 {LONG_MAXH} 日版年化約 18.5%、最大回撤約 -22.5%、2022 年 -3.6%、單筆勝率 62%；2025–2026 檢驗期：年化 21.6%、回撤 -16.7%。換手最少（一年約 2 輪），適合不常看盤。同期大盤等權：年化 14%、回撤 -31%。回測不保證未來。'}
+    except Exception as e:
+        log.append(f'長期追蹤未產生：{type(e).__name__}: {str(e)[:120]}')
+    luon = None
+    try:
+        if not paper_rows and PAPER.exists():
+            with PAPER.open(encoding='utf-8') as fh:
+                paper_rows = list(csv.DictReader(fh))
+        le = luon_eval(paper_rows, feat)
+        paper['LUON'] = {k: v for k, v in le.items() if k != 'Recent'}
+        luon = {'Term': '短期', 'Today': luon_list[:LUON_RECORD], 'Count': len(luon_list), 'Eval': le,
+                'Rule': '今天收漲停、但開盤時還沒漲停（盤中攻上）；20 日均成交值 ≥ 5,000 萬；依今天成交值排序。理論操作：收盤價買、隔天開盤賣。',
+                'Backtest': '2019–2026：收在漲停的 21,429 筆，收盤買→隔天開盤賣 每筆平均 +2.2%（未扣成本），但這假設收盤都買得到。實際可做的版本（touch_test.py：盤中一碰漲停就用漲停價買，包含之後打開沒收住的 34%）共 32,617 筆，隔天開盤賣每筆平均只有 +0.31%，低於成本 0.485%，扣成本後勝率 49%；打開沒收住的平均 -3.3%。結論：實際操作不賺錢，本層只做觀察。',
+                'Warning': '回測結論：實際做得到的隔日沖（碰到漲停就買）每筆 +0.31%，低於成本 0.485%，長期是虧錢的。漂亮的 +2.2% 只存在於「收盤買不到」的鎖死漲停股。此名單僅供觀察、驗證，不要實際買進。'}
+    except Exception as e:
+        log.append(f'漲停隔日沖觀察追蹤未產生：{type(e).__name__}: {str(e)[:120]}')
     ann_last = max((x['Date'] for x in ann_all), default=None)  # 官方 OpenAPI 可能延後一天，取最近一個有資料的發言日
     ann_today = [x for x in ann_all if x['Date'] == ann_last]
 
@@ -1135,6 +1227,8 @@ def main(argv=None):
         'Sectors': sectors,
         'Picks': picks,
         'Main': main,
+        'Long': long_,
+        'Luon': luon,
         'Entry': entry,
         'Note': '消息面為關鍵字判讀，未經回測，僅供參考；名單非保證獲利。',
         'Log': log, 'Stocks': stocks,
