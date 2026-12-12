@@ -532,24 +532,30 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
 #dash-subnav::-webkit-scrollbar{display:none}
 #dash-subnav button{all:unset;cursor:pointer;white-space:nowrap;padding:8px 14px;border-radius:999px;background:#fff;border:1px solid #dde6f0;font-size:14px;color:#334}
 #dash-subnav button.on{background:#172338;color:#fff;border-color:#172338;font-weight:700}
+#dash-subnav button small{display:block;font-size:11px;line-height:1.2;font-weight:600;color:#1d6b3a;margin-top:1px}
+#dash-subnav button[data-k=luon] small{color:#b42318}
+#dash-subnav button.on small{color:#c9f2d6}
+#dash-subnav button[data-k=luon].on small{color:#ffc9c2}
+#dash-subnav button{text-align:center}
 #dash-subnav button:focus-visible{outline:2px solid #3b6fd8;outline-offset:1px}
 #dashboard[data-only] > [data-sec]:not([data-sec~="sel"]){display:none!important}
 @media (max-width:760px){#dash-subnav{top:54px}}
 </style>
 <script id="YHTIS_SUBNAV_V1">
 (function(){'use strict';
- const SECS=[['all','全部'],['luon','短期','luon-card'],['main','中期','main-card'],['long','長期','long-card'],['watch','自選','watch-card'],['picks','今日選股','picks-card'],['combo','多因子','combo-card'],['track','持股・成績','track-card'],['more','更多資料','more-fold']];
+ // 排序：自選第一，其後依回測年化報酬由高到低（2019–2026，扣成本、未計滑價）；第 4 欄為標示
+ const SECS=[['watch','自選','watch-card',''],['main','中期 40日','main-card','⭐最佳・年化33%'],['combo','多因子','combo-card','年化21%'],['long','長期 120日','long-card','年化18%・最穩'],['picks','今日選股','picks-card','年化14–18%'],['luon','短期隔日沖','luon-card','虧損・只觀察'],['track','持股・成績','track-card',''],['more','更多資料','more-fold',''],['all','全部','','']];
  const MORE=['timing-card','intel-card','fold-sector','fold-news','today-card','fold-v5','fold-rank','fold-market'];
  const KEY='yhtis.subnav.v1';let cur='all';try{cur=localStorage.getItem(KEY)||'all'}catch(e){}if(!SECS.some(x=>x[0]===cur))cur='all';
  function moreFold(d){let f=document.getElementById('more-fold');if(!f){f=document.createElement('section');f.className='fold';f.id='more-fold';
    f.innerHTML='<button class="fold-head" type="button" aria-expanded="false"><span class="arrow">▸</span><span>更多資料（參考用）</span><span class="hint">進場時機細節、綜合判讀、產業、消息、V5、市場總覽</span></button><div class="fold-body" id="more-body"></div>';
    f.firstChild.addEventListener('click',()=>{const o=!f.classList.contains('open');f.classList.toggle('open',o);f.firstChild.setAttribute('aria-expanded',o)});d.appendChild(f);}return f;}
  function reorder(d){const nav=document.getElementById('dash-subnav');const f=moreFold(d);const mb=document.getElementById('more-body');
-  let prev=nav;SECS.slice(1).forEach(([,,id])=>{const el=document.getElementById(id);if(!el)return;if(el.parentNode!==d||(prev&&prev.nextElementSibling!==el))prev.after(el);prev=el;});
+  let prev=nav;SECS.filter(x=>x[2]).forEach(([,,id])=>{const el=document.getElementById(id);if(!el)return;if(el.parentNode!==d||(prev&&prev.nextElementSibling!==el))prev.after(el);prev=el;});
   MORE.forEach(id=>{const el=document.getElementById(id);if(el&&el.parentNode!==mb)mb.appendChild(el);});
   const order=MORE.map(id=>document.getElementById(id)).filter(Boolean);order.forEach((el,i)=>{if(mb.children[i]!==el)mb.appendChild(el);});}
  function apply(){const d=document.getElementById('dashboard');if(!d)return;reorder(d);
-  SECS.slice(1).forEach(([k,,id])=>{const el=document.getElementById(id);if(el)el.setAttribute('data-sec',k===cur?'sel':'x')});
+  SECS.filter(x=>x[2]).forEach(([k,,id])=>{const el=document.getElementById(id);if(el)el.setAttribute('data-sec',k===cur?'sel':'x')});
   if(cur==='all')d.removeAttribute('data-only');else{d.setAttribute('data-only','1');const el=document.getElementById((SECS.find(x=>x[0]===cur)||[])[2]);
    if(el&&el.classList.contains('fold')&&!el.classList.contains('open')){el.classList.add('open');const h=el.querySelector('.fold-head');if(h)h.setAttribute('aria-expanded','true');}}
   document.querySelectorAll('#dash-subnav button').forEach(b=>b.classList.toggle('on',b.dataset.k===cur));
@@ -557,7 +563,7 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
   if(tb&&tc){const panic=/恐慌區/.test(tc.querySelector('.badge')?tc.querySelector('.badge').textContent:'');tb.textContent=panic?'🔥 進場時機':'進場時機';}}
  function init(){const d=document.getElementById('dashboard');if(!d||document.getElementById('dash-subnav'))return;
   const nav=document.createElement('nav');nav.id='dash-subnav';nav.setAttribute('aria-label','Dashboard 區塊');
-  nav.innerHTML=SECS.map(([k,t])=>'<button type="button" data-k="'+k+'">'+t+'</button>').join('');d.prepend(nav);
+  nav.innerHTML=SECS.map(([k,t,,n])=>'<button type="button" data-k="'+k+'">'+t+(n?'<small>'+n+'</small>':'')+'</button>').join('');d.prepend(nav);
   nav.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cur=b.dataset.k;try{localStorage.setItem(KEY,cur)}catch(e){}apply();
    const top=d.getBoundingClientRect().top+window.scrollY-70;if(window.scrollY>top)window.scrollTo({top,behavior:'smooth'});
    b.scrollIntoView({block:'nearest',inline:'center'});});
