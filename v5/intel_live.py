@@ -56,6 +56,11 @@ COMBO = ROOT / 'v5/backtest/combo_prob.json'
 TIMING = ROOT / 'v5/backtest/timing_stats.json'
 ENTRY = ROOT / 'v5/backtest/entry_stats.json'
 FACTOR_NAMES = {'NH': '近52週高', 'REV': '營收轉強', 'TR': '多頭趨勢', 'RS': '強於大盤', 'LU': '近20日漲停', 'SQ': '波動收斂'}
+MAIN_MAXPOS = 20      # 主策略（多因子紀律版）：最多 20 檔，每檔約 5% 資金，全額投入
+MAIN_STOP = 0.20      # 收盤跌破進場價 -20%，隔日開盤賣
+MAIN_MAXH = 60        # 最長持有 60 個交易日，到期隔日開盤賣
+MAIN_GAP = 20         # 同一檔 20 個交易日內不重複買
+MAIN_RECORD = 40      # 每日記錄排名前 40 名（紙上追蹤依序補滿空位）
 DT_MIN_VAL20 = 3e8  # 當沖名單：20 日均成交值 >= 3 億
 
 
@@ -576,6 +581,95 @@ def paper_eval(rows, days, feat, per=None):
     return out
 
 
+def paper_main(rows, days, feat, per, today_list):
+    """主策略紙上追蹤（帳戶模擬）：依記錄日、名次依序補滿 20 個空位；隔日開盤買（開盤漲 ≥9.5% 不買）；
+    收盤 ≤ 進場價 × 0.8 → 隔日開盤賣；滿 60 個交易日 → 隔日開盤賣；同一檔 20 個交易日內不重複買。
+    與 compare_all.py 回測（COMBO 2019–2024 機率表＋紀律規則＋全額投入）相同規則。"""
+    pos_g = {d: i for i, d in enumerate(days)}
+    sig = {}
+    for r in rows:
+        if r['strategy'] == 'MAIN':
+            sig.setdefault(r['date'], []).append(r)
+    trades, last_buy = [], {}
+    for d in sorted(sig):
+        if d not in pos_g:
+            continue
+        for r in sorted(sig[d], key=lambda x: int(x['rank'])):
+            c = r['code']
+            F = feat.get(c)
+            if not F:
+                continue
+            di = F['idx'].get(d)
+            if di is None or di + 1 >= len(F['O']):
+                continue
+            e = di + 1
+            eg = pos_g.get(F['dates'][e])
+            if eg is None:
+                continue
+            active = [t for t in trades if t['_eg'] <= eg and (t['_xg'] is None or t['_xg'] > eg)]
+            if len(active) >= MAIN_MAXPOS or any(t['Code'] == c for t in active):
+                continue
+            if c in last_buy and eg - last_buy[c] < MAIN_GAP:
+                continue
+            if F['O'][e] / F['C'][di] - 1 >= 0.095:
+                continue
+            last_buy[c] = eg
+            n = len(F['O'])
+            px = F['O'][e]
+            t = {'Date': d, 'Code': c, 'Name': r['name'], 'Rank': int(r['rank']), 'Entry': F['dates'][e], '_eg': eg, '_xg': None}
+            res = None
+            stop_hit = None
+            for k in range(e, min(e + MAIN_MAXH, n)):
+                if F['C'][k] <= px * (1 - MAIN_STOP):
+                    stop_hit = k
+                    if k + 1 < n:
+                        res = (F['O'][k + 1] / px - 1, k + 1, '停損')
+                    break
+            if res is None and stop_hit is None and e + MAIN_MAXH < n:
+                res = (F['O'][e + MAIN_MAXH] / px - 1, e + MAIN_MAXH, '滿 60 日')
+            if res:
+                t.update({'Status': res[2], 'Exit': F['dates'][res[1]], 'Ret': round(res[0] * 100, 2), '_xg': pos_g.get(F['dates'][res[1]])})
+            else:
+                held = n - e
+                t.update({'Status': '持有中', 'Ret': round((F['C'][-1] / px - 1) * 100, 2), 'Held': held, 'Left': MAIN_MAXH - held})
+                raw = per.get(c)
+                if raw and len(raw) == n:
+                    stop_raw = round(px * (1 - MAIN_STOP) * raw[-1][4] / F['C'][-1], 2)
+                    t.update({'EntryPx': raw[e][1], 'StopPx': stop_raw, 'Last': raw[-1][4], 'ToStop': round((stop_raw / raw[-1][4] - 1) * 100, 1)})
+                alerts = []
+                if stop_hit is not None:
+                    alerts.append('明日開盤停損賣出')
+                elif held >= MAIN_MAXH:
+                    alerts.append('明日開盤到期賣出')
+                elif t.get('ToStop', -99) > -3:
+                    alerts.append('接近停損')
+                t['Alert'] = alerts
+            trades.append(t)
+    done = [t for t in trades if t['Status'] != '持有中']
+    held = [t for t in trades if t['Status'] == '持有中']
+    staying = [t for t in held if not t['Alert'] or t['Alert'] == ['接近停損']]
+    nxt = len(days)
+    recent = {c for c, g in last_buy.items() if nxt - g < MAIN_GAP}
+    holding_codes = {t['Code'] for t in staying}
+    free = max(0, MAIN_MAXPOS - len(staying))
+    buy = [x for x in today_list if x['Code'] not in holding_codes and x['Code'] not in recent][:free]
+    ent = trades
+    bydate = {}
+    for t in ent:
+        bydate.setdefault(t['Date'], []).append(t)
+    for t in trades:
+        t.pop('_eg', None); t.pop('_xg', None)
+    acct = round(sum(t['Ret'] for t in ent) / MAIN_MAXPOS, 2) if ent else None
+    return {'Signals': len(trades), 'Closed': len(done), 'Holding': len(held),
+            'ClosedWin': sum(t['Ret'] > 0 for t in done),
+            'ClosedAvg': round(sum(t['Ret'] for t in done) / len(done), 2) if done else None,
+            'Entered': len(ent), 'Win': sum(t['Ret'] > 0 for t in ent),
+            'AvgRet': round(sum(t['Ret'] for t in ent) / len(ent), 2) if ent else None,
+            'AvgMkt': None, 'Beat': 0, 'AcctRet': acct,
+            'ByDate': [{'Date': d, 'N': len(v), 'Ret': round(sum(x['Ret'] for x in v) / len(v), 2), 'Mkt': None} for d, v in sorted(bydate.items())],
+            'Trades': trades[-120:], 'Holdings': held, 'Buy': buy, 'Free': free}
+
+
 def dmi_series(H, L, C, n=14):
     """Wilder DMI，與研究程式 pandas ewm(alpha=1/14, adjust=False) 相同算法。回傳 (+DI, -DI, ADX 序列)。"""
     al = 1 / n
@@ -833,6 +927,29 @@ def main(argv=None):
     except Exception as e:
         log.append(f'多因子排行未產生：{type(e).__name__}: {str(e)[:120]}')
 
+    # 主策略：多因子紀律版（排序用 combo_prob.json 的 2019–2024 建表機率；回測 compare_all.py：
+    # 2019–2026 年化約 21%、帳戶最大回撤約 -25%；2025–2026 檢驗期 28% / -17%）
+    main_list = []
+    try:
+        CBb = json.loads(COMBO.read_text(encoding='utf-8'))
+        for c, v in (elig.items() if combo else []):
+            cell = sum((1 << i) for i, f in enumerate(CBb['factors']) if v[f])
+            st = CBb['cells'].get(str(cell))
+            if not st or (st.get('n60_build') or 0) < 500 or st.get('up60_build') is None:
+                continue
+            close = per[c][-1][4]
+            main_list.append({'Code': c, 'Name': names[c][0], 'Ind': IND.get(c, ''), 'Close': close,
+                              'Factors': [FACTOR_NAMES[f] for f in CBb['factors'] if v[f]],
+                              'P60': round(st['up60_build'] * 100, 1), 'M60': round((st.get('m60_build') or 0) * 100, 1),
+                              'R60': round(v['r60'] * 100, 1), 'Val20': round(v['val20'] / 1e8, 2),
+                              'StopRef': round(close * (1 - MAIN_STOP), 2),
+                              '_k': (-st['up60_build'], -(st.get('m60_build') or 0), -v['r60'], c)})
+        main_list.sort(key=lambda x: x['_k'])
+        for i, x in enumerate(main_list, 1):
+            x.pop('_k'); x['Rank'] = i
+    except Exception as e:
+        log.append(f'主策略名單未產生：{type(e).__name__}: {str(e)[:120]}')
+
     # 選股：組合搜尋（v5/backtest/combo_search.py，260 組，2019–2024 挑選、2025–2026 驗證）選出的兩組
     picks = None
     try:
@@ -974,8 +1091,25 @@ def main(argv=None):
         rd = reff(latest_ym)
         window = {'RevYM': latest_ym, 'From': rd.isoformat(), 'To': (rd + timedelta(days=7)).isoformat(), 'Active': 0 <= (asof_d - rd).days <= 7}
     pk = {g['Key']: g['List'][:10] for g in (picks or {}).get('Groups', [])}
-    paper_rows = paper_record(asof, {'TOP': (combo['Top'][:20] if combo else []), 'S1': s1, 'S2': s2, 'STEADY': pk.get('STEADY', []), 'AGGR': pk.get('AGGR', [])}) if not a.asof else []
+    paper_rows = paper_record(asof, {'MAIN': main_list[:MAIN_RECORD], 'TOP': (combo['Top'][:20] if combo else []), 'S1': s1, 'S2': s2, 'STEADY': pk.get('STEADY', []), 'AGGR': pk.get('AGGR', [])}) if not a.asof else []
     paper = paper_eval(paper_rows, days, feat, per)
+    main = None
+    try:
+        if not paper_rows and PAPER.exists():
+            with PAPER.open(encoding='utf-8') as fh:
+                paper_rows = list(csv.DictReader(fh))
+        pm = paper_main(paper_rows, days, feat, per, main_list)
+        paper['MAIN'] = {k: v for k, v in pm.items() if k not in ('Holdings', 'Buy', 'Free')}
+        main = {'Name': '多因子紀律版', 'Count': len(main_list), 'Top': main_list[:30], 'Buy': pm['Buy'], 'Free': pm['Free'],
+                'Holdings': pm['Holdings'], 'MaxPos': MAIN_MAXPOS,
+                'Rules': ['選股：4 碼普通股、20 日均成交值 ≥ 5,000 萬；依 6 因子組合（近52週高、營收轉強、多頭趨勢、強於大盤、近20日漲停、波動收斂）2019–2024 的 60 日上漲機率排序',
+                          '持股：最多 20 檔，每檔約 5% 資金，全額投入',
+                          '進場：訊號隔日開盤買；開盤漲 ≥ 9.5% 不買；同一檔 20 個交易日內不重複買',
+                          '出場：收盤跌破進場價 -20% → 隔日開盤賣；否則持有滿 60 個交易日 → 隔日開盤賣',
+                          '紀律：不追加、不攤平、不因消息提早賣，只照上面規則'],
+                'Backtest': '2019–2026 帳戶模擬（扣成本 0.485%、未計滑價）：年化約 21%、最大回撤約 -25%、最差單年約 -8%（2022）；2025–2026 為未參與建表的檢驗期：年化 28%、回撤 -17%。同期大盤等權：年化 14%、回撤 -31%。回測不保證未來。'}
+    except Exception as e:
+        log.append(f'主策略追蹤未產生：{type(e).__name__}: {str(e)[:120]}')
     ann_last = max((x['Date'] for x in ann_all), default=None)  # 官方 OpenAPI 可能延後一天，取最近一個有資料的發言日
     ann_today = [x for x in ann_all if x['Date'] == ann_last]
 
@@ -1000,6 +1134,7 @@ def main(argv=None):
         'Timing': timing,
         'Sectors': sectors,
         'Picks': picks,
+        'Main': main,
         'Entry': entry,
         'Note': '消息面為關鍵字判讀，未經回測，僅供參考；名單非保證獲利。',
         'Log': log, 'Stocks': stocks,

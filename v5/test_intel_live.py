@@ -48,6 +48,23 @@ def verify(root=ROOT):
         vals = [s[key] for s in rep[k]]
         if vals != sorted(vals, reverse=True):
             fail(f'{k} 排序錯誤')
+    mn = rep.get('Main')
+    if mn:
+        if not 0 <= mn['Free'] <= mn['MaxPos'] == 20:
+            fail('主策略空位數異常')
+        if len(mn['Buy']) > mn['Free']:
+            fail('主策略可買檔數超過空位')
+        held = {h['Code'] for h in mn['Holdings']}
+        for s in mn['Buy']:
+            if s['Code'] in held:
+                fail(f'主策略 {s["Code"]} 已持有卻列入可買')
+            if s['Val20'] < 0.5:
+                fail(f'主策略 {s["Code"]} 成交值未達 5,000 萬')
+            if abs(s['StopRef'] - s['Close'] * 0.8) > 0.02:
+                fail(f'主策略 {s["Code"]} 停損參考價錯誤')
+        p = [x['P60'] for x in mn['Top']]
+        if p != sorted(p, reverse=True):
+            fail('主策略未依機率排序')
     cb = rep.get('Combo')
     if cb:
         p = [(x['P60'], x['M60']) for x in cb['Top']]
