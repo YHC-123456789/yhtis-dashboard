@@ -398,11 +398,11 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
    +'<p class="minor">名單空著代表今天沒有股票同時符合全部條件；大跌後股價波動放大、跌破均線，「波動收斂」和「多頭趨勢」通常要盤整一段時間才會重新出現。</p>'
    +'<p class="source">'+esc(K.Note)+'</p></div></details>';
   c.querySelectorAll('tr[data-code]').forEach(tr=>tr.addEventListener('click',()=>{if(typeof chooseStock==='function')chooseStock(tr.dataset.code)}));}
- function mainRender(){stratRender('main-card','Main','MAIN','中期主策略',null);stratRender('long-card','Long','LONG','長期','main-card');}
+ function mainRender(){stratRender('main-card','Main','MAIN','中期',null);stratRender('long-card','Long','LONG','長期','main-card');}
  function stratRender(cid,key,pk,label,after){let c=$(cid);const anchor=after?$(after):($('picks-card')||$('timing-card')||$('combo-card'));if(!c&&anchor){c=document.createElement('div');c.className='card';c.id=cid;c.style.marginBottom='14px';if(after)anchor.after(c);else anchor.before(c);}
   if(!c)return;const M=I&&I[key];if(!M){c.innerHTML='<h2 style="margin:0">'+label+'</h2><p class="minor">今日未產生。</p>';return;}
   const P=(I.Paper||{})[pk]||{};const fx=a=>(a&&a.length)?a.map(r=>'<span class="tone t-中性">'+esc(r)+'</span>').join(' '):'<small class="minor">—</small>';
-  const buy=M.Buy.length?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>名次</th><th>股票</th><th>收盤</th><th>停損參考 -20%</th><th class="hide-m">符合因子</th><th>歷史 '+(M.H||40)+' 日上漲機率</th></tr></thead><tbody>'
+  const buy=M.Buy.length?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>名次</th><th>股票</th><th>收盤</th><th>停損參考 -20%</th><th class="hide-m">符合因子</th><th>'+(M.H||40)+' 日上漲機率<br><small>（前推實測校正）</small></th></tr></thead><tbody>'
    +M.Buy.map(x=>'<tr data-code="'+esc(x.Code)+'" style="cursor:pointer"><td>'+x.Rank+'</td><td><b>'+esc(x.Code)+' '+esc(x.Name)+'</b><br><small class="minor">'+esc(x.Ind||'')+'</small></td><td>'+x.Close+'</td><td style="color:'+DN+'">'+x.StopRef+'</td><td class="hide-m">'+fx(x.Factors)+'</td><td>'+(x.Prob!=null?x.Prob:x.P60)+'%</td></tr>').join('')+'</tbody></table></div>'
    :'<p class="minor">'+(M.Free?'今日沒有符合條件的新標的。':'持股已滿 '+M.MaxPos+' 檔，明日不買新股。')+'</p>';
   const hold=M.Holdings.length?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>股票</th><th>進場</th><th>報酬</th><th>停損價／距離</th><th>剩餘</th></tr></thead><tbody>'
@@ -578,7 +578,7 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
   if(!V){c.innerHTML='<h2 style="margin:0">高股息個股＋價差</h2><p class="minor">今日未產生（殖利率資料下次每日更新後出現）。</p>';return;}
   const rows=V.Top.map(x=>'<tr data-code="'+esc(x.Code)+'" style="cursor:pointer"><td>'+x.Rank+'</td><td><b>'+esc(x.Code)+' '+esc(x.Name)+'</b><br><small class="minor">'+esc(x.Ind)+'</small></td><td>'+x.Close+'</td><td><b>'+x.Yield+'%</b></td><td>'+x.Prob+'%<br><small class="minor">平均 '+(x.Mean>0?'+':'')+x.Mean+'%</small></td><td class="hide-m">'+x.PE+'</td><td class="hide-m">'+x.Payout+'%</td><td class="hide-m">'+(x.R60>0?'+':'')+x.R60+'%</td></tr>').join('');
   c.innerHTML='<div class="toolrow" style="flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">高股息個股＋價差｜'+V.Count+' 檔符合</h2><p class="minor" style="margin:5px 0">'+esc(V.Rule)+'</p></div><span class="badge">殖利率資料 '+esc(V.Date)+'</span></div>'
-   +(rows?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>#</th><th>股票</th><th>收盤</th><th>殖利率</th><th>120日上漲機率<br><small>（含息，價差面）</small></th><th class="hide-m">本益比</th><th class="hide-m">配發率</th><th class="hide-m">近60日</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="minor">今天沒有符合條件的股票。</p>')
+   +(rows?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>#</th><th>股票</th><th>收盤</th><th>殖利率</th><th>120日上漲機率<br><small>（含息，已校正）</small></th><th class="hide-m">本益比</th><th class="hide-m">配發率</th><th class="hide-m">近60日</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="minor">今天沒有符合條件的股票。</p>')
    +'<div class="warnbox"><b>怎麼搭配 ETF</b><br>① 個股只當加碼，最多放 20～30% 資金，至少分 5 檔、不同產業。<br>② 個股多半一年配一次（7～9 月），月領現金流仍以上面三檔 ETF 為主。<br>③ '+esc(V.Note)+'</div>';
   c.querySelectorAll('tr[data-code]').forEach(tr=>tr.addEventListener('click',()=>{const i=document.getElementById('stock-input'),b=document.getElementById('stock-go');if(i&&b){i.value=tr.dataset.code;b.click();}if(typeof showTab==='function')showTab('stock');}));}
  function divLoad(){fetch('./v5/intel_latest.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(x=>{DV=(x&&x.Div)||null;divRender(DV);bestRender();}).catch(()=>{divRender(null);bestRender();});}
@@ -620,8 +620,8 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
 </style>
 <script id="YHTIS_SUBNAV_V1">
 (function(){'use strict';
- // 排序：自選第一，其後依回測年化報酬由高到低（2019–2026，扣成本、未計滑價）；第 4 欄為標示
- const SECS=[['watch','自選','watch-card',''],['main','中期 40日','main-card','⭐最佳・年化33%'],['combo','多因子','combo-card','年化21%'],['long','長期 120日','long-card','年化18%・最穩'],['picks','今日選股','picks-card','年化14–18%'],['luon','短期隔日沖','luon-card','虧損・只觀察'],['track','持股・成績','track-card',''],['more','更多資料','more-fold',''],['all','全部','','']];
+ // 排序：自選第一，其後依前推檢驗年化（lab_test.py 2020–2026，含滑價 0.3%）；未做前推的放後面；第 4 欄為標示
+ const SECS=[['watch','自選','watch-card',''],['long','長期 120日','long-card','⭐最佳・前推20%'],['main','中期 40日','main-card','前推16%'],['combo','多因子','combo-card','未前推檢驗'],['picks','今日選股','picks-card','未前推檢驗'],['luon','短期隔日沖','luon-card','虧損・只觀察'],['track','持股・成績','track-card',''],['more','更多資料','more-fold',''],['all','全部','','']];
  const MORE=['timing-card','intel-card','fold-sector','fold-news','today-card','fold-v5','fold-rank','fold-market'];
  const KEY='yhtis.subnav.v1';let cur='all';try{cur=localStorage.getItem(KEY)||'all'}catch(e){}if(!SECS.some(x=>x[0]===cur))cur='all';
  function moreFold(d){let f=document.getElementById('more-fold');if(!f){f=document.createElement('section');f.className='fold';f.id='more-fold';

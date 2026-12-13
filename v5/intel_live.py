@@ -57,6 +57,20 @@ LONG_CELLS = ROOT / 'v5/backtest/long_cells.json'  # 長期版：120 日統計  
 COMBO = ROOT / 'v5/backtest/combo_prob.json'
 TIMING = ROOT / 'v5/backtest/timing_stats.json'
 ENTRY = ROOT / 'v5/backtest/entry_stats.json'
+# 機率校正（lab_test.py 前推檢驗 2020–2026：每年只用前一年以前的資料建表，再看實際結果；已做單調化）
+# 格式：(預測上漲機率下限 %, 實際上漲比例 %)。網站顯示實際比例，排序仍用原始統計。
+CALIB = {40: [(0, 45.8), (45, 47.0), (50, 49.5), (55, 52.8), (60, 54.1)],
+         120: [(0, 48.7), (60, 58.2)]}
+
+
+def calib(h, p):
+    out = None
+    for lo, real in CALIB.get(h, []):
+        if p >= lo:
+            out = real
+    return p if out is None else out
+
+
 FACTOR_NAMES = {'NH': '近52週高', 'REV': '營收轉強', 'TR': '多頭趨勢', 'RS': '強於大盤', 'LU': '近20日漲停', 'SQ': '波動收斂'}
 MAIN_MAXPOS = 20      # 主策略（多因子紀律版）：最多 20 檔，每檔約 5% 資金，全額投入
 MAIN_STOP = 0.20      # 收盤跌破進場價 -20%，隔日開盤賣
@@ -1068,7 +1082,7 @@ def main(argv=None):
             close = per[c][-1][4]
             out.append({'Code': c, 'Name': names[c][0], 'Ind': IND.get(c, ''), 'Close': close,
                         'Factors': [FACTOR_NAMES[f] for f in CT['factors'] if v[f]],
-                        'Prob': round(st['up'] * 100, 1), 'Mean': round(st['m'] * 100, 1),
+                        'Prob': calib(int(CT['H']), round(st['up'] * 100, 1)), 'ProbRaw': round(st['up'] * 100, 1), 'Mean': round(st['m'] * 100, 1),
                         'R60': round(v['r60'] * 100, 1), 'Val20': round(v['val20'] / 1e8, 2),
                         'StopRef': round(close * (1 - MAIN_STOP), 2),
                         '_k': (-st['up'], -st['m'], -v['r60'], c)})
@@ -1290,13 +1304,13 @@ def main(argv=None):
         paper['MAIN'] = {k: v for k, v in pm.items() if k not in ('Holdings', 'Buy', 'Free')}
         main = {'Name': '多因子紀律版', 'Term': '中期', 'H': main_h, 'Count': len(main_list), 'Top': main_list[:30], 'Buy': pm['Buy'], 'Free': pm['Free'],
                 'Holdings': pm['Holdings'], 'MaxPos': MAIN_MAXPOS,
-                'Badge': '回測年化約 30%・最大回撤約 -28%',
+                'Badge': '前推年化約 16%・最大回撤約 -37%（含滑價）',
                 'Rules': [f'選股：4 碼普通股、20 日均成交值 ≥ 5,000 萬；依 6 因子組合（近52週高、營收轉強、多頭趨勢、強於大盤、近20日漲停、波動收斂）2019–2024 的 {main_h} 日上漲機率排序',
                           '持股：最多 20 檔，每檔約 5% 資金，全額投入',
                           '進場：訊號隔日開盤買；開盤漲 ≥ 9.5% 不買；同一檔 20 個交易日內不重複買',
                           f'出場：收盤跌破進場價 -20% → 隔日開盤賣；否則持有滿 {MAIN_MAXH} 個交易日 → 隔日開盤賣',
                           '紀律：不追加、不攤平、不因消息提早賣，只照上面規則'],
-                'Backtest': f'2019–2026 帳戶模擬（扣成本 0.485%、未計滑價）：持有 {MAIN_MAXH} 日版年化約 33%、最大回撤約 -28%、2022 年 -1.5%；2025–2026 為未參與建表的檢驗期：年化 43%、回撤 -21%。持有 30～50 日皆在 28～35%（舊版 60 日為 23% / -23%），保守預期年化約 28～30%。同期大盤等權：年化 14%、回撤 -31%。回測不保證未來。'}
+                'Backtest': f'前推檢驗（lab_test.py，最接近真實）：每年只用前一年以前的資料建表再交易，2020–2026 年化約 18%、加滑價 0.3% 後約 16%，最大回撤約 -37%，2022 年 -16%；同期大盤等權 13%、回撤 -31%。舊版「年化 33%」是建表和測試期重疊造成的高估，已停用。上漲機率已依前推實測校正（原始統計 60% 以上，實際約 54%）。回測不保證未來。'}
     except Exception as e:
         log.append(f'主策略追蹤未產生：{type(e).__name__}: {str(e)[:120]}')
     long_ = None
@@ -1308,13 +1322,13 @@ def main(argv=None):
         paper['LONG'] = {k: v for k, v in pl.items() if k not in ('Holdings', 'Buy', 'Free')}
         long_ = {'Name': '多因子穩健版', 'Term': '長期', 'H': long_h, 'Count': len(long_list), 'Top': long_list[:30], 'Buy': pl['Buy'], 'Free': pl['Free'],
                  'Holdings': pl['Holdings'], 'MaxPos': MAIN_MAXPOS,
-                 'Badge': '回測年化約 18%・最大回撤約 -23%',
+                 'Badge': '⭐最佳・前推年化約 20%・最大回撤約 -33%（含滑價）',
                  'Rules': [f'選股：同主策略的 6 因子組合，改依 2019–2024 的 {long_h} 日上漲機率排序',
                            '持股：最多 20 檔，每檔約 5% 資金（用另一筆資金，不和中期主策略共用）',
                            '進場：訊號隔日開盤買；開盤漲 ≥ 9.5% 不買；同一檔 20 個交易日內不重複買',
                            f'出場：收盤跌破進場價 -20% → 隔日開盤賣；否則持有滿 {LONG_MAXH} 個交易日 → 隔日開盤賣',
                            '紀律：不追加、不攤平、不因消息提早賣，只照上面規則'],
-                 'Backtest': f'2019–2026 帳戶模擬（扣成本 0.485%、未計滑價）：持有 {LONG_MAXH} 日版年化約 18.5%、最大回撤約 -22.5%、2022 年 -3.6%、單筆勝率 62%；2025–2026 檢驗期：年化 21.6%、回撤 -16.7%。換手最少（一年約 2 輪），適合不常看盤。同期大盤等權：年化 14%、回撤 -31%。回測不保證未來。'}
+                 'Backtest': f'前推檢驗（lab_test.py，最接近真實）：2020–2026 年化約 20.5%、加滑價 0.3% 後約 19.7%，最大回撤約 -33%，2022 年 -21%；2025–2026 年化 14%、回撤 -19%。三個策略中前推表現最好，但仍可能與 0050 相當，第二輪實驗比較中。上漲機率已校正：原始 60% 以上的實際約 58%，其餘約 49%。回測不保證未來。'}
     except Exception as e:
         log.append(f'長期追蹤未產生：{type(e).__name__}: {str(e)[:120]}')
     luon = None
