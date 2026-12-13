@@ -75,6 +75,18 @@ def verify(root=ROOT):
         v = [s['ValToday'] for s in lo['Today']]
         if v != sorted(v, reverse=True):
             fail('隔日沖觀察未依成交值排序')
+    bw = rep.get('BW')
+    if bw:
+        sc = [s['Score'] for s in bw['Top']]
+        if sc != sorted(sc, reverse=True):
+            fail('飆股雷達未依機率排序')
+        for s in bw['Top']:
+            if s['Val20'] < 0.5:
+                fail(f'飆股雷達 {s["Code"]} 成交值未達 5,000 萬')
+            if abs(s['ExitRef'] - s['Close'] * 0.8) > 0.02:
+                fail(f'飆股雷達 {s["Code"]} 出場參考價錯誤')
+        if len(bw['Buy']) > bw['Free'] or not 0 <= bw['Free'] <= bw['MaxPos'] == 5:
+            fail('飆股雷達空位數異常')
     dv = rep.get('Div')
     if dv:
         for s in dv['Top']:

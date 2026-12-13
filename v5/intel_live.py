@@ -25,6 +25,7 @@ import gzip
 import html
 import importlib.util
 import json
+import math
 import re
 import sys
 import time
@@ -78,6 +79,11 @@ MAIN_MAXH = 40        # 最長持有 40 個交易日，到期隔日開盤賣（h
 MAIN_GAP = 20         # 同一檔 20 個交易日內不重複買
 MAIN_RECORD = 40      # 每日記錄排名前 40 名（紙上追蹤依序補滿空位）
 LONG_MAXH = 120       # 長期版：同規則，最長持有 120 個交易日（hold_test：年化 18.5%、回撤 -22.5%，勝率 62%）
+BW_MODEL = ROOT / 'v5/backtest/bw_model.json'  # 飆股雷達模型（本機 bw_lab.py 以 2019 起全部歷史訓練後匯出）
+BW_TOP = 10           # 每日列出／記錄機率前 10 名
+BW_MAXPOS = 5         # 紙上追蹤最多 5 檔、每檔 20% 資金
+BW_TRAIL = 0.20       # 收盤從持有期最高收盤回落 20% → 隔日開盤賣（不設固定停損；回測停損反而較差）
+BW_MAXH = 60          # 最長持有 60 個交易日
 LUON_RECORD = 30      # 漲停隔日沖觀察：每日記錄前 30 檔
 LUON_COST = 0.00485   # 隔日沖每次來回成本（不適用當沖減半稅）
 DT_MIN_VAL20 = 3e8  # 當沖名單：20 日均成交值 >= 3 億
@@ -600,7 +606,7 @@ def paper_eval(rows, days, feat, per=None):
     return out
 
 
-def paper_main(rows, days, feat, per, today_list, strat='MAIN', maxh=MAIN_MAXH):
+def paper_main(rows, days, feat, per, today_list, strat='MAIN', maxh=MAIN_MAXH, maxpos=MAIN_MAXPOS, stop=MAIN_STOP, trail=None):
     """主策略紙上追蹤（帳戶模擬）：依記錄日、名次依序補滿 20 個空位；隔日開盤買（開盤漲 ≥9.5% 不買）；
     收盤 ≤ 進場價 × 0.8 → 隔日開盤賣；滿 maxh 個交易日 → 隔日開盤賣；同一檔 20 個交易日內不重複買。
     與 compare_all.py 回測（COMBO 2019–2024 機率表＋紀律規則＋全額投入）相同規則。"""
@@ -626,7 +632,7 @@ def paper_main(rows, days, feat, per, today_list, strat='MAIN', maxh=MAIN_MAXH):
             if eg is None:
                 continue
             active = [t for t in trades if t['_eg'] <= eg and (t['_xg'] is None or t['_xg'] > eg)]
-            if len(active) >= MAIN_MAXPOS or any(t['Code'] == c for t in active):
+            if len(active) >= maxpos or any(t['Code'] == c for t in active):
                 continue
             if c in last_buy and eg - last_buy[c] < MAIN_GAP:
                 continue
@@ -638,11 +644,15 @@ def paper_main(rows, days, feat, per, today_list, strat='MAIN', maxh=MAIN_MAXH):
             t = {'Date': d, 'Code': c, 'Name': r['name'], 'Rank': int(r['rank']), 'Entry': F['dates'][e], '_eg': eg, '_xg': None}
             res = None
             stop_hit = None
+            peak = px
             for k in range(e, min(e + maxh, n)):
-                if F['C'][k] <= px * (1 - MAIN_STOP):
+                peak = max(peak, F['C'][k])
+                hit_stop = stop is not None and F['C'][k] <= px * (1 - stop)
+                hit_trail = trail is not None and F['C'][k] <= peak * (1 - trail)
+                if hit_stop or hit_trail:
                     stop_hit = k
                     if k + 1 < n:
-                        res = (F['O'][k + 1] / px - 1, k + 1, '停損')
+                        res = (F['O'][k + 1] / px - 1, k + 1, '停損' if hit_stop else ('回落停利' if F['C'][k] > px else '回落出場'))
                     break
             if res is None and stop_hit is None and e + maxh < n:
                 res = (F['O'][e + maxh] / px - 1, e + maxh, f'滿 {maxh} 日')
@@ -653,11 +663,12 @@ def paper_main(rows, days, feat, per, today_list, strat='MAIN', maxh=MAIN_MAXH):
                 t.update({'Status': '持有中', 'Ret': round((F['C'][-1] / px - 1) * 100, 2), 'Held': held, 'Left': maxh - held})
                 raw = per.get(c)
                 if raw and len(raw) == n:
-                    stop_raw = round(px * (1 - MAIN_STOP) * raw[-1][4] / F['C'][-1], 2)
+                    lvl = max(px * (1 - stop) if stop is not None else 0, peak * (1 - trail) if trail is not None else 0)
+                    stop_raw = round(lvl * raw[-1][4] / F['C'][-1], 2)
                     t.update({'EntryPx': raw[e][1], 'StopPx': stop_raw, 'Last': raw[-1][4], 'ToStop': round((stop_raw / raw[-1][4] - 1) * 100, 1)})
                 alerts = []
                 if stop_hit is not None:
-                    alerts.append('明日開盤停損賣出')
+                    alerts.append('明日開盤賣出' if trail is not None else '明日開盤停損賣出')
                 elif held >= maxh:
                     alerts.append('明日開盤到期賣出')
                 elif t.get('ToStop', -99) > -3:
@@ -670,7 +681,7 @@ def paper_main(rows, days, feat, per, today_list, strat='MAIN', maxh=MAIN_MAXH):
     nxt = len(days)
     recent = {c for c, g in last_buy.items() if nxt - g < MAIN_GAP}
     holding_codes = {t['Code'] for t in staying}
-    free = max(0, MAIN_MAXPOS - len(staying))
+    free = max(0, maxpos - len(staying))
     buy = [x for x in today_list if x['Code'] not in holding_codes and x['Code'] not in recent][:free]
     ent = trades
     bydate = {}
@@ -678,7 +689,7 @@ def paper_main(rows, days, feat, per, today_list, strat='MAIN', maxh=MAIN_MAXH):
         bydate.setdefault(t['Date'], []).append(t)
     for t in trades:
         t.pop('_eg', None); t.pop('_xg', None)
-    acct = round(sum(t['Ret'] for t in ent) / MAIN_MAXPOS, 2) if ent else None
+    acct = round(sum(t['Ret'] for t in ent) / maxpos, 2) if ent else None
     return {'Signals': len(trades), 'Closed': len(done), 'Holding': len(held),
             'ClosedWin': sum(t['Ret'] > 0 for t in done),
             'ClosedAvg': round(sum(t['Ret'] for t in done) / len(done), 2) if done else None,
@@ -687,6 +698,60 @@ def paper_main(rows, days, feat, per, today_list, strat='MAIN', maxh=MAIN_MAXH):
             'AvgMkt': None, 'Beat': 0, 'AcctRet': acct,
             'ByDate': [{'Date': d, 'N': len(v), 'Ret': round(sum(x['Ret'] for x in v) / len(v), 2), 'Mkt': None} for d, v in sorted(bydate.items())],
             'Trades': trades[-120:], 'Holdings': held, 'Buy': buy, 'Free': free}
+
+
+def bw_features(F, raw, rev_st, asof_d, breadth, min_bars=252):
+    """飆股雷達特徵：與本機 bw_lab.py（regime_stop_test／compare_all 同口徑）逐項一致；資料不足回傳 None。"""
+    C, Hh, L = F['C'], F['H'], F['L']
+    n = len(C)
+    if n < max(min_bars, 80) or len(raw) != n:
+        return None
+    vol = [r[6] for r in raw]
+    mean = lambda s: sum(s) / len(s)
+    val20 = mean(F['VAL'][-20:])
+    v5, v20, v60 = mean(vol[-6:-1]), mean(vol[-20:]), mean(vol[-60:])
+    if v60 <= 0 or v20 <= 0:
+        return None
+    bb = []
+    for k in range(n - 60, n):
+        w = C[k - 19:k + 1]
+        m = mean(w)
+        sd = (sum((x - m) ** 2 for x in w) / 19) ** 0.5
+        bb.append(4 * sd / m)
+    sb = sorted(bb)
+    med = (sb[29] + sb[30]) / 2
+    if med <= 0:
+        return None
+    ma20, ma60 = mean(C[-20:]), mean(C[-60:])
+    clip = lambda x, lo, hi: min(hi, max(lo, x))
+    r20 = clip(C[-1] / C[-21] - 1, -0.5, 3)
+    lu20 = float(sum(F['LU'][-20:]))
+    rev = rev7 = 0.0
+    if rev_st:
+        last = max((s for s in rev_st if s <= asof_d), default=None)
+        if last is not None:
+            age = (asof_d - last).days
+            rev, rev7 = float(age < 75), float(age <= 7)
+    x = [clip(C[-1] / C[-6] - 1, -0.5, 2), r20, clip(C[-1] / C[-61] - 1, -0.7, 5),
+         math.log(clip(vol[-1] / v5, 0.05, 20) if v5 > 0 else 20.0), math.log(clip(v20 / v60, 0.1, 10)),
+         math.log(clip(bb[-1] / med, 0.1, 10)), clip(C[-1] / max(C[-252:]), 0, 1.5), lu20, rev, rev7,
+         math.log(max(val20, 1e6)), math.log(max(raw[-1][4], 1)),
+         (C[-1] - L[-1]) / (Hh[-1] - L[-1]) if Hh[-1] > L[-1] else 0.5,
+         float(C[-1] > ma20 > ma60), clip(C[-1] / ma20 - 1, -0.5, 1), breadth, rev * lu20, rev * r20]
+    return x, val20
+
+
+def bw_score(model, x):
+    z = model['W'][0] + sum(w * (v - m) / s for w, v, m, s in zip(model['W'][1:], x, model['Mu'], model['Sd']))
+    return 1 / (1 + math.exp(-max(-30, min(30, z))))
+
+
+def bw_calib(model, p):
+    out = None
+    for lo, real in model.get('Calib', []):
+        if p * 100 >= lo:
+            out = real
+    return out
 
 
 def luon_eval(rows, feat):
@@ -1131,6 +1196,36 @@ def main(argv=None):
     except Exception as e:
         log.append(f'高股息名單未產生：{type(e).__name__}: {str(e)[:120]}')
 
+    # 飆股雷達：前推檢驗（bw_lab.py 2020–2026）每天機率前 5 名有 28% 在 60 日內漲 ≥50%（全市場 11%）
+    bw_list, bw_model = [], None
+    try:
+        if BW_MODEL.exists():
+            bw_model = json.loads(BW_MODEL.read_text(encoding='utf-8'))
+            starts = {}
+            for c, fl in flags.items():
+                st = [reff(ym) for ym, v in fl.items() if v[0]]
+                if st:
+                    starts[c] = st
+            brd = bt[3] / bt[4] if bt[4] else 0.5
+            for c, F in feat.items():
+                if F['dates'][-1] != asof:
+                    continue
+                fx = bw_features(F, per[c], starts.get(c), asof_d, brd)
+                if not fx or fx[1] < MIN_VAL20:
+                    continue
+                x, val20 = fx
+                s = bw_score(bw_model, x)
+                close = per[c][-1][4]
+                bw_list.append({'Code': c, 'Name': names[c][0], 'Ind': IND.get(c, ''), 'Close': close,
+                                'Score': round(s * 100, 2), 'Prob': bw_calib(bw_model, s), 'R20': round(x[1] * 100, 1),
+                                'LU20': int(x[7]), 'Rev': bool(x[8]), 'Val20': round(val20 / 1e8, 2),
+                                'ExitRef': round(close * (1 - BW_TRAIL), 2)})
+            bw_list.sort(key=lambda x: (-x['Score'], x['Code']))
+            for i, x in enumerate(bw_list, 1):
+                x['Rank'] = i
+    except Exception as e:
+        log.append(f'飆股雷達未產生：{type(e).__name__}: {str(e)[:120]}')
+
     # 漲停隔日沖觀察（理論值）：今日「盤中攻漲停」（收漲停、開盤未漲停），20 日均成交值 >= 5,000 萬，依今日成交值排序。
     # limitup_test.py（2019–2026）：收盤買→隔日開盤賣 每筆平均 +2.2%（未扣成本）、扣成本後勝率 69%；但收漲停多半買單排隊，實際成交率未知。
     luon_list = []
@@ -1293,7 +1388,7 @@ def main(argv=None):
         rd = reff(latest_ym)
         window = {'RevYM': latest_ym, 'From': rd.isoformat(), 'To': (rd + timedelta(days=7)).isoformat(), 'Active': 0 <= (asof_d - rd).days <= 7}
     pk = {g['Key']: g['List'][:10] for g in (picks or {}).get('Groups', [])}
-    paper_rows = paper_record(asof, {'MAIN': main_list[:MAIN_RECORD], 'LONG': long_list[:MAIN_RECORD], 'LUON': luon_list[:LUON_RECORD], 'TOP': (combo['Top'][:20] if combo else []), 'S1': s1, 'S2': s2, 'STEADY': pk.get('STEADY', []), 'AGGR': pk.get('AGGR', [])}) if not a.asof else []
+    paper_rows = paper_record(asof, {'MAIN': main_list[:MAIN_RECORD], 'LONG': long_list[:MAIN_RECORD], 'LUON': luon_list[:LUON_RECORD], 'BW': bw_list[:BW_TOP], 'TOP': (combo['Top'][:20] if combo else []), 'S1': s1, 'S2': s2, 'STEADY': pk.get('STEADY', []), 'AGGR': pk.get('AGGR', [])}) if not a.asof else []
     paper = paper_eval(paper_rows, days, feat, per)
     main = None
     try:
@@ -1331,6 +1426,28 @@ def main(argv=None):
                  'Backtest': f'前推檢驗（lab_test.py，最接近真實）：2020–2026 年化約 20.5%、加滑價 0.3% 後約 19.7%，最大回撤約 -33%，2022 年 -21%；2025–2026 年化 14%、回撤 -19%。三個策略中前推表現最好，但仍可能與 0050 相當，第二輪實驗比較中。上漲機率已校正：原始 60% 以上的實際約 58%，其餘約 49%。回測不保證未來。'}
     except Exception as e:
         log.append(f'長期追蹤未產生：{type(e).__name__}: {str(e)[:120]}')
+    bw = None
+    try:
+        if bw_model:
+            if not paper_rows and PAPER.exists():
+                with PAPER.open(encoding='utf-8') as fh:
+                    paper_rows = list(csv.DictReader(fh))
+            pb = paper_main(paper_rows, days, feat, per, bw_list[:BW_TOP], 'BW', BW_MAXH, BW_MAXPOS, None, BW_TRAIL)
+            paper['BW'] = {k: v for k, v in pb.items() if k not in ('Holdings', 'Buy', 'Free')}
+            B = bw_model.get('Backtest', {})
+            bw = {'Name': '飆股雷達', 'H': BW_MAXH, 'Count': len(bw_list), 'Top': bw_list[:BW_TOP], 'Buy': pb['Buy'], 'Free': pb['Free'],
+                  'Holdings': pb['Holdings'], 'MaxPos': BW_MAXPOS, 'Trail': int(BW_TRAIL * 100), 'TrainedTo': bw_model.get('TrainedTo'),
+                  'Badge': f'前推年化約 {B.get("CAGR", "?")}%・回撤約 {B.get("MDD", "?")}%',
+                  'Rules': ['選股：20 日均成交值 ≥ 5,000 萬；18 個價量／營收特徵的機率模型，每天依「60 日內漲 ≥50% 機率」排序，列前 10 名',
+                            f'持股：最多 {BW_MAXPOS} 檔，每檔約 20% 資金',
+                            '進場：訊號隔日開盤買（開盤漲 ≥ 9.5% 不買）；同一檔 20 個交易日內不重複買',
+                            f'出場：收盤從持有期間最高收盤回落 {int(BW_TRAIL*100)}% → 隔日開盤賣；否則最多持有 {BW_MAXH} 個交易日',
+                            '紀律：不設固定停損（回測停損反而較差），但單筆可能先跌 15% 以上，部位要小'],
+                  'Backtest': f'前推檢驗（bw_lab.py，每年只用前一年以前的資料訓練）：每天機率前 5 名有 {B.get("Top5Hit", "?")}% 在 60 日內漲 ≥50%（全市場 {B.get("MktHit", "?")}%）。'
+                              f'帳戶 2020–2026 年化約 {B.get("CAGR", "?")}%、最大回撤約 {B.get("MDD", "?")}%；去掉 2020 年的 2021–2026 年化約 {B.get("CAGR21", "?")}%。'
+                              '勝率約 4 成、靠少數大漲股獲利；約 6 成股票持有期間曾先跌 15%。成本 0.485%＋滑價 0.3%。回測不保證未來。'}
+    except Exception as e:
+        log.append(f'飆股雷達追蹤未產生：{type(e).__name__}: {str(e)[:120]}')
     luon = None
     try:
         if not paper_rows and PAPER.exists():
@@ -1371,6 +1488,7 @@ def main(argv=None):
         'Main': main,
         'Long': long_,
         'Luon': luon,
+        'BW': bw,
         'Div': div,
         'Entry': entry,
         'Note': '消息面為關鍵字判讀，未經回測，僅供參考；名單非保證獲利。',

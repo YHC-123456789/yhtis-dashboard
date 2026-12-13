@@ -416,6 +416,21 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
    +'<details class="more"><summary>紀律規則、回測與追蹤成果</summary><div><ol style="margin:6px 0 6px 18px;padding:0">'+M.Rules.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ol><p class="source">'+esc(M.Backtest)+'</p>'
    +'<p class="minor">紙上追蹤'+(P.ByDate&&P.ByDate.length?'自 '+esc(P.ByDate[0].Date)+' 起':'自上線日起')+'：已進場 '+(P.Entered||0)+' 筆、已出場 '+(P.Closed||0)+' 筆、帳戶報酬（簡算）'+sp(P.AcctRet)+'。三層系統：短期＝漲停隔日沖觀察（理論值）、中期＝主策略 40 日、長期＝120 日；原有名單（S1、S2、V5、穩健組、積極組、多因子排行）照常保留。</p></div></details>';
   c.querySelectorAll('tr[data-code]').forEach(tr=>tr.addEventListener('click',()=>{if(typeof chooseStock==='function')chooseStock(tr.dataset.code)}));}
+ function bwRender(){let c=$('bw-card');const anchor=$('long-card')||$('main-card')||$('combo-card');if(!c&&anchor){c=document.createElement('div');c.className='card';c.id='bw-card';c.style.marginBottom='14px';anchor.before(c);}
+  if(!c)return;const M=I&&I.BW;if(!M){c.innerHTML='<h2 style="margin:0">🚀 飆股雷達</h2><p class="minor">今日未產生（模型檔上線後的下一次每日更新開始）。</p>';return;}
+  const P=(I.Paper||{}).BW||{};
+  const top='<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>#</th><th>股票</th><th>收盤</th><th>變飆股機率<br><small>（60日內漲≥50%，實測校正）</small></th><th class="hide-m">20日漲停</th><th class="hide-m">營收轉強</th><th class="hide-m">20日漲幅</th><th>出場參考<br><small>（回落20%）</small></th></tr></thead><tbody>'
+   +M.Top.map(x=>'<tr data-code="'+esc(x.Code)+'" style="cursor:pointer"><td>'+x.Rank+'</td><td><b>'+esc(x.Code)+' '+esc(x.Name)+'</b><br><small class="minor">'+esc(x.Ind||'')+'</small></td><td>'+x.Close+'</td><td><b>'+(x.Prob!=null?'約 '+x.Prob+'%':'—')+'</b></td><td class="hide-m">'+x.LU20+' 次</td><td class="hide-m">'+(x.Rev?'✓':'')+'</td><td class="hide-m">'+sp(x.R20)+'</td><td style="color:'+DN+'">'+x.ExitRef+'</td></tr>').join('')+'</tbody></table></div>';
+  const buy=M.Buy.length?'<p class="minor">明日開盤可買（空位 '+M.Free+' / '+M.MaxPos+'）：<b>'+M.Buy.map(x=>esc(x.Code)+' '+esc(x.Name)).join('、')+'</b></p>':'<p class="minor">'+(M.Free?'今日沒有新標的。':'持股已滿 '+M.MaxPos+' 檔，明日不買新股。')+'</p>';
+  const hold=M.Holdings.length?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>股票</th><th>進場</th><th>報酬</th><th>出場價（最高回落20%）</th><th>剩餘</th></tr></thead><tbody>'
+   +M.Holdings.map(h=>'<tr data-code="'+esc(h.Code)+'" style="cursor:pointer"><td><b>'+esc(h.Code)+' '+esc(h.Name)+'</b></td><td>'+esc((h.Entry||'').slice(5))+'<br><small class="minor">'+(h.EntryPx!=null?h.EntryPx:'')+'</small></td><td>'+sp(h.Ret)+'</td><td>'+(h.StopPx!=null?'<span style="color:'+DN+'">'+h.StopPx+'</span><br><small class="minor">'+h.ToStop+'%</small>':'—')+'</td><td><small>'+(h.Left!=null?h.Left+' 天':'')+'</small>'+((h.Alert||[]).length?'<br><b style="color:#b42318">⚠ '+h.Alert.map(esc).join('、')+'</b>':'')+'</td></tr>').join('')+'</tbody></table></div>'
+   :'<p class="minor">尚無持股（紙上追蹤自上線日開始累積）。</p>';
+  c.innerHTML='<div class="toolrow"><h2 style="margin:0">🚀 飆股雷達｜'+esc(I.AsOfDate)+' 收盤後</h2><span class="badge verified">'+esc(M.Badge)+'</span></div>'
+   +'<p class="minor" style="margin:6px 0">每天依「60 日內漲 ≥50% 機率」排出前 10 名；最多持 '+M.MaxPos+' 檔、每檔約 20% 資金；隔日開盤買；收盤從最高點回落 '+M.Trail+'% 或滿 '+M.H+' 日，隔日開盤賣。</p>'
+   +top+buy+'<div class="intel-h3">目前持有（紙上追蹤）'+(P.Entered?' <span class="badge">已進場 '+P.Entered+' 筆・平均 '+sp(P.AvgRet)+'</span>':'')+'</div>'+hold
+   +'<details class="more"><summary>規則與回測</summary><div>'+(M.Rules||[]).map(esc).join('<br>')+'<br><br>'+esc(M.Backtest||'')+'<br>模型訓練資料到 '+esc(M.TrainedTo||'—')+'。</div></details>'
+   +'<div class="warnbox">飆股波動很大：約 6 成股票持有期間曾先跌 15% 以上，勝率約 4 成，靠少數大漲股獲利。只用你能承受虧一半的資金。</div>';
+  c.querySelectorAll('tr[data-code]').forEach(tr=>tr.addEventListener('click',()=>{if(typeof chooseStock==='function')chooseStock(tr.dataset.code)}));}
  function luonRender(){let c=$('luon-card');const anchor=$('track-card')||$('combo-card');if(!c&&anchor){c=document.createElement('div');c.className='card';c.id='luon-card';c.style.marginBottom='14px';anchor.after(c);}
   if(!c)return;const L=I&&I.Luon;if(!L){c.innerHTML='<h2 style="margin:0">短期｜漲停隔日沖觀察</h2><p class="minor">今日未產生。</p>';return;}const E=L.Eval||{};
   const tb=L.Today.length?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>#</th><th>股票</th><th>收盤</th><th>開盤漲幅</th><th>今日成交值</th><th class="hide-m">營收轉強</th></tr></thead><tbody>'
@@ -521,7 +536,7 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
   const open=!!st.news;f.classList.toggle('open',open);f.firstChild.setAttribute('aria-expanded',open);
   f.firstChild.addEventListener('click',()=>{const o=!f.classList.contains('open');f.classList.toggle('open',o);f.firstChild.setAttribute('aria-expanded',o);try{const s=JSON.parse(localStorage.getItem('yhtis.fold.v1')||'{}');s.news=o;localStorage.setItem('yhtis.fold.v1',JSON.stringify(s))}catch(e){}});
   const get=u=>fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
-  Promise.all([get('./v5/intel_latest.json'),get('./daily_screen/latest.json')]).then(([x,ds])=>{I=x;window.YHTIS_INTEL=x;render(ds&&ds.AsOfDate);dtRender();comboRender();timingRender();picksRender();mainRender();sectorRender();trackRender();luonRender();if(window.YHTIS_WATCH_CARD)window.YHTIS_WATCH_CARD();
+  Promise.all([get('./v5/intel_latest.json'),get('./daily_screen/latest.json')]).then(([x,ds])=>{I=x;window.YHTIS_INTEL=x;render(ds&&ds.AsOfDate);dtRender();comboRender();timingRender();picksRender();mainRender();sectorRender();trackRender();luonRender();bwRender();if(window.YHTIS_WATCH_CARD)window.YHTIS_WATCH_CARD();
    if(typeof selected!=='undefined'&&selected)stockCard(selected);});
   const prev0=window.YHTIS_V5_FOR;if(!(prev0&&prev0.__intel)){window.YHTIS_V5_FOR=function(code){if(prev0)prev0.apply(this,arguments);stockCard(code)};window.YHTIS_V5_FOR.__intel=1;}
  }
@@ -621,7 +636,7 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
 <script id="YHTIS_SUBNAV_V1">
 (function(){'use strict';
  // 排序：自選第一，其後依前推檢驗年化（lab_test.py 2020–2026，含滑價 0.3%）；未做前推的放後面；第 4 欄為標示
- const SECS=[['watch','自選','watch-card',''],['long','長期 120日','long-card','⭐最佳・前推20%'],['main','中期 40日','main-card','前推16%'],['combo','多因子','combo-card','未前推檢驗'],['picks','今日選股','picks-card','未前推檢驗'],['luon','短期隔日沖','luon-card','虧損・只觀察'],['track','持股・成績','track-card',''],['more','更多資料','more-fold',''],['all','全部','','']];
+ const SECS=[['watch','自選','watch-card',''],['bw','🚀飆股雷達','bw-card','獲利最高・波動大'],['long','長期 120日','long-card','穩健・前推20%'],['main','中期 40日','main-card','前推16%'],['combo','多因子','combo-card','未前推檢驗'],['picks','今日選股','picks-card','未前推檢驗'],['luon','短期隔日沖','luon-card','虧損・只觀察'],['track','持股・成績','track-card',''],['more','更多資料','more-fold',''],['all','全部','','']];
  const MORE=['timing-card','intel-card','fold-sector','fold-news','today-card','fold-v5','fold-rank','fold-market'];
  const KEY='yhtis.subnav.v1';let cur='all';try{cur=localStorage.getItem(KEY)||'all'}catch(e){}if(!SECS.some(x=>x[0]===cur))cur='all';
  function moreFold(d){let f=document.getElementById('more-fold');if(!f){f=document.createElement('section');f.className='fold';f.id='more-fold';
