@@ -50,7 +50,7 @@ def verify(root=ROOT):
             fail(f'{k} 排序錯誤')
     for mn in (rep.get('Main'), rep.get('Long')):
       if mn:
-          if not 0 <= mn['Free'] <= mn['MaxPos'] == 20:
+          if not 0 <= mn['Free'] <= mn['MaxPos'] or mn['MaxPos'] not in (10, 20):
               fail('主策略空位數異常')
           if len(mn['Buy']) > mn['Free']:
               fail('主策略可買檔數超過空位')
@@ -60,7 +60,7 @@ def verify(root=ROOT):
                   fail(f'主策略 {s["Code"]} 已持有卻列入可買')
               if s['Val20'] < 0.5:
                   fail(f'主策略 {s["Code"]} 成交值未達 5,000 萬')
-              if abs(s['StopRef'] - s['Close'] * 0.8) > 0.02:
+              if not s['Close'] * 0.79 - 0.02 <= s['StopRef'] <= s['Close'] * 0.86 + 0.02:
                   fail(f'主策略 {s["Code"]} 停損參考價錯誤')
           p = [x['Prob'] for x in mn['Top']]
           if p != sorted(p, reverse=True):

@@ -402,16 +402,16 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
  function stratRender(cid,key,pk,label,after){let c=$(cid);const anchor=after?$(after):($('picks-card')||$('timing-card')||$('combo-card'));if(!c&&anchor){c=document.createElement('div');c.className='card';c.id=cid;c.style.marginBottom='14px';if(after)anchor.after(c);else anchor.before(c);}
   if(!c)return;const M=I&&I[key];if(!M){c.innerHTML='<h2 style="margin:0">'+label+'</h2><p class="minor">今日未產生。</p>';return;}
   const P=(I.Paper||{})[pk]||{};const fx=a=>(a&&a.length)?a.map(r=>'<span class="tone t-中性">'+esc(r)+'</span>').join(' '):'<small class="minor">—</small>';
-  const buy=M.Buy.length?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>名次</th><th>股票</th><th>收盤</th><th>停損參考 -20%</th><th class="hide-m">符合因子</th><th>'+(M.H||40)+' 日上漲機率<br><small>（前推實測校正）</small></th></tr></thead><tbody>'
+  const buy=M.Buy.length?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>名次</th><th>股票</th><th>收盤</th><th>'+esc(M.RefLabel||'停損參考 -20%')+'</th><th class="hide-m">'+(M.Short?'特徵':'符合因子')+'</th><th>'+esc(M.ProbLabel||((M.H||40)+' 日上漲機率'))+'<br><small>（前推實測校正）</small></th></tr></thead><tbody>'
    +M.Buy.map(x=>'<tr data-code="'+esc(x.Code)+'" style="cursor:pointer"><td>'+x.Rank+'</td><td><b>'+esc(x.Code)+' '+esc(x.Name)+'</b><br><small class="minor">'+esc(x.Ind||'')+'</small></td><td>'+x.Close+'</td><td style="color:'+DN+'">'+x.StopRef+'</td><td class="hide-m">'+fx(x.Factors)+'</td><td>'+(x.Prob!=null?x.Prob:x.P60)+'%</td></tr>').join('')+'</tbody></table></div>'
    :'<p class="minor">'+(M.Free?'今日沒有符合條件的新標的。':'持股已滿 '+M.MaxPos+' 檔，明日不買新股。')+'</p>';
-  const hold=M.Holdings.length?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>股票</th><th>進場</th><th>報酬</th><th>停損價／距離</th><th>剩餘</th></tr></thead><tbody>'
+  const hold=M.Holdings.length?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>股票</th><th>進場</th><th>報酬</th><th>'+(M.Short?'出場價／距離':'停損價／距離')+'</th><th>剩餘</th></tr></thead><tbody>'
    +M.Holdings.map(h=>'<tr data-code="'+esc(h.Code)+'" style="cursor:pointer"><td><b>'+esc(h.Code)+' '+esc(h.Name)+'</b></td><td>'+esc((h.Entry||'').slice(5))+'<br><small class="minor">'+(h.EntryPx!=null?h.EntryPx:'')+'</small></td><td>'+sp(h.Ret)+'</td><td>'+(h.StopPx!=null?'<span style="color:'+DN+'">'+h.StopPx+'</span><br><small class="minor">'+h.ToStop+'%</small>':'—')+'</td><td><small>'+(h.Left!=null?h.Left+' 天':'')+'</small>'+((h.Alert||[]).length?'<br><b style="color:#b42318">⚠ '+h.Alert.map(esc).join('、')+'</b>':'')+'</td></tr>').join('')+'</tbody></table></div>'
    :'<p class="minor">尚無持股（紙上追蹤自上線日開始累積）。</p>';
   c.innerHTML='<div class="toolrow"><h2 style="margin:0">'+label+'｜'+esc(M.Name)+'（持有 '+(M.H||60)+' 日）｜'+esc(I.AsOfDate)+' 收盤後</h2><span class="badge verified">'+esc(M.Badge||'回測年化約 21%・最大回撤約 -25%')+'</span></div>'
-   +'<p class="minor" style="margin:6px 0">最多 20 檔、每檔約 5% 資金；隔日開盤買（開盤漲 ≥ 9.5% 不買）；收盤跌破進場價 -20% 或持有滿 '+(M.H||60)+' 個交易日，隔日開盤賣。</p>'
+   +'<p class="minor" style="margin:6px 0">'+esc(M.Short||('最多 20 檔、每檔約 5% 資金；隔日開盤買（開盤漲 ≥ 9.5% 不買）；收盤跌破進場價 -20% 或持有滿 '+(M.H||60)+' 個交易日，隔日開盤賣。'))+'</p>'
    +'<div class="intel-h3">明日開盤可買 <span class="badge">空位 '+M.Free+' / '+M.MaxPos+'</span></div>'+buy
-   +'<p class="minor">停損參考以今日收盤估算；實際停損價＝進場價 × 0.8。</p>'
+   +'<p class="minor">'+esc(M.RefNote||'停損參考以今日收盤估算；實際停損價＝進場價 × 0.8。')+(M.TrainedTo?'　模型訓練資料到 '+esc(M.TrainedTo)+'。':'')+'</p>'
    +'<div class="intel-h3">目前持有（紙上追蹤） <span class="badge">'+M.Holdings.length+' 檔</span></div>'+hold
    +'<details class="more"><summary>紀律規則、回測與追蹤成果</summary><div><ol style="margin:6px 0 6px 18px;padding:0">'+M.Rules.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ol><p class="source">'+esc(M.Backtest)+'</p>'
    +'<p class="minor">紙上追蹤'+(P.ByDate&&P.ByDate.length?'自 '+esc(P.ByDate[0].Date)+' 起':'自上線日起')+'：已進場 '+(P.Entered||0)+' 筆、已出場 '+(P.Closed||0)+' 筆、帳戶報酬（簡算）'+sp(P.AcctRet)+'。三層系統：短期＝漲停隔日沖觀察（理論值）、中期＝主策略 40 日、長期＝120 日；原有名單（S1、S2、V5、穩健組、積極組、多因子排行）照常保留。</p></div></details>';
@@ -636,7 +636,7 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
 <script id="YHTIS_SUBNAV_V1">
 (function(){'use strict';
  // 排序：自選第一，其後依前推檢驗年化（lab_test.py 2020–2026，含滑價 0.3%）；未做前推的放後面；第 4 欄為標示
- const SECS=[['watch','自選','watch-card',''],['bw','🚀飆股雷達','bw-card','獲利最高・波動大'],['long','長期 120日','long-card','穩健・前推20%'],['main','中期 40日','main-card','前推16%'],['combo','多因子','combo-card','未前推檢驗'],['picks','今日選股','picks-card','未前推檢驗'],['luon','短期隔日沖','luon-card','虧損・只觀察'],['track','持股・成績','track-card',''],['more','更多資料','more-fold',''],['all','全部','','']];
+ const SECS=[['watch','自選','watch-card',''],['bw','🚀飆股雷達','bw-card','獲利最高・波動大'],['main','中期 40日','main-card','獲利模型・前推28%'],['long','長期 120日','long-card','獲利模型・前推26%'],['combo','多因子','combo-card','未前推檢驗'],['picks','今日選股','picks-card','未前推檢驗'],['luon','短期隔日沖','luon-card','虧損・只觀察'],['track','持股・成績','track-card',''],['more','更多資料','more-fold',''],['all','全部','','']];
  const MORE=['timing-card','intel-card','fold-sector','fold-news','today-card','fold-v5','fold-rank','fold-market'];
  const KEY='yhtis.subnav.v1';let cur='all';try{cur=localStorage.getItem(KEY)||'all'}catch(e){}if(!SECS.some(x=>x[0]===cur))cur='all';
  function moreFold(d){let f=document.getElementById('more-fold');if(!f){f=document.createElement('section');f.className='fold';f.id='more-fold';

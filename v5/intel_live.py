@@ -84,6 +84,10 @@ BW_TOP = 10           # 每日列出／記錄機率前 10 名
 BW_MAXPOS = 5         # 紙上追蹤最多 5 檔、每檔 20% 資金
 BW_TRAIL = 0.20       # 收盤從持有期最高收盤回落 20% → 隔日開盤賣（不設固定停損；回測停損反而較差）
 BW_MAXH = 60          # 最長持有 60 個交易日
+MAIN_MODEL = ROOT / 'v5/backtest/main_model.json'  # 中期獲利模型（本機 pro_lab.py：目標 40 日後漲 ≥10%，前推挑出獲利最高的出場）
+LONG_MODEL = ROOT / 'v5/backtest/long_model.json'  # 長期獲利模型（目標 120 日後漲 ≥20%）
+PRO_YEARS = {'MAIN2': '2020 +65%、2021 +39%、2022 -24%、2023 +53%、2024 +32%、2025 +21%、2026 +24%',
+             'LONG2': '2020 +50%、2021 +46%、2022 -26%、2023 +18%、2024 +15%、2025 +31%、2026 +70%'}
 LUON_RECORD = 30      # 漲停隔日沖觀察：每日記錄前 30 檔
 LUON_COST = 0.00485   # 隔日沖每次來回成本（不適用當沖減半稅）
 DT_MIN_VAL20 = 3e8  # 當沖名單：20 日均成交值 >= 3 億
@@ -606,7 +610,7 @@ def paper_eval(rows, days, feat, per=None):
     return out
 
 
-def paper_main(rows, days, feat, per, today_list, strat='MAIN', maxh=MAIN_MAXH, maxpos=MAIN_MAXPOS, stop=MAIN_STOP, trail=None):
+def paper_main(rows, days, feat, per, today_list, strat='MAIN', maxh=MAIN_MAXH, maxpos=MAIN_MAXPOS, stop=MAIN_STOP, trail=None, gap=MAIN_GAP):
     """主策略紙上追蹤（帳戶模擬）：依記錄日、名次依序補滿 20 個空位；隔日開盤買（開盤漲 ≥9.5% 不買）；
     收盤 ≤ 進場價 × 0.8 → 隔日開盤賣；滿 maxh 個交易日 → 隔日開盤賣；同一檔 20 個交易日內不重複買。
     與 compare_all.py 回測（COMBO 2019–2024 機率表＋紀律規則＋全額投入）相同規則。"""
@@ -634,7 +638,7 @@ def paper_main(rows, days, feat, per, today_list, strat='MAIN', maxh=MAIN_MAXH, 
             active = [t for t in trades if t['_eg'] <= eg and (t['_xg'] is None or t['_xg'] > eg)]
             if len(active) >= maxpos or any(t['Code'] == c for t in active):
                 continue
-            if c in last_buy and eg - last_buy[c] < MAIN_GAP:
+            if c in last_buy and eg - last_buy[c] < gap:
                 continue
             if F['O'][e] / F['C'][di] - 1 >= 0.095:
                 continue
@@ -679,7 +683,7 @@ def paper_main(rows, days, feat, per, today_list, strat='MAIN', maxh=MAIN_MAXH, 
     held = [t for t in trades if t['Status'] == '持有中']
     staying = [t for t in held if not t['Alert'] or t['Alert'] == ['接近停損']]
     nxt = len(days)
-    recent = {c for c, g in last_buy.items() if nxt - g < MAIN_GAP}
+    recent = {c for c, g in last_buy.items() if nxt - g < gap}
     holding_codes = {t['Code'] for t in staying}
     free = max(0, maxpos - len(staying))
     buy = [x for x in today_list if x['Code'] not in holding_codes and x['Code'] not in recent][:free]
@@ -1156,16 +1160,62 @@ def main(argv=None):
             x.pop('_k'); x['Rank'] = i
         return out, int(CT['H'])
 
+    # 機率模型共用的 18 個特徵（飆股雷達／中期／長期，與本機 bw_lab.py、pro_lab.py 同口徑）
+    FX = {}
+    try:
+        starts = {}
+        for c, fl in flags.items():
+            st = [reff(ym) for ym, v in fl.items() if v[0]]
+            if st:
+                starts[c] = st
+        brd = bt[3] / bt[4] if bt[4] else 0.5
+        for c, F in feat.items():
+            if F['dates'][-1] != asof:
+                continue
+            fx = bw_features(F, per[c], starts.get(c), asof_d, brd)
+            if fx and fx[1] >= MIN_VAL20:
+                FX[c] = fx
+    except Exception as e:
+        log.append(f'模型特徵未產生：{type(e).__name__}: {str(e)[:120]}')
+
+    def model_list(mdl):
+        B = mdl['Best']
+        cut = min(v for v in (B.get('Stop'), B.get('Trail'), 0.2) if v)
+        out = []
+        for c, (x, val20) in FX.items():
+            s = bw_score(mdl, x)
+            close = per[c][-1][4]
+            tags = (['營收轉強'] if x[8] else []) + ([f'漲停 {int(x[7])} 次'] if x[7] else []) + (['多頭排列'] if x[13] else []) \
+                + (['近52週高'] if x[6] >= 0.95 else []) + (['波動收斂'] if x[5] < -0.3 else [])
+            out.append({'Code': c, 'Name': names[c][0], 'Ind': IND.get(c, ''), 'Close': close, 'Factors': tags,
+                        'Score': round(s * 100, 2), 'Prob': bw_calib(mdl, s), 'R20': round(x[1] * 100, 1), 'R60': round(x[2] * 100, 1),
+                        'Val20': round(val20 / 1e8, 2), 'StopRef': round(close * (1 - cut), 2)})
+        out.sort(key=lambda x: (-x['Score'], x['Code']))
+        for i, x in enumerate(out, 1):
+            x['Rank'] = i
+        return out
+
+    pro = {}
+    for key, path in (('MAIN2', MAIN_MODEL), ('LONG2', LONG_MODEL)):
+        try:
+            if path.exists() and FX:
+                mdl = json.loads(path.read_text(encoding='utf-8'))
+                pro[key] = (mdl, model_list(mdl))
+        except Exception as e:
+            log.append(f'{key} 模型名單未產生：{type(e).__name__}: {str(e)[:120]}')
     main_list, main_h = [], MAIN_MAXH
     try:
-        main_list, main_h = cell_list(MAIN_CELLS)
+        main_list, main_h = (pro['MAIN2'][1], pro['MAIN2'][0]['H']) if 'MAIN2' in pro else cell_list(MAIN_CELLS)
     except Exception as e:
         log.append(f'主策略名單未產生：{type(e).__name__}: {str(e)[:120]}')
-    long_list, long_h = [], LONG_MAXH
+    long_cells = []
     try:
-        long_list, long_h = cell_list(LONG_CELLS)
+        long_cells = cell_list(LONG_CELLS)[0]
     except Exception as e:
-        log.append(f'長期名單未產生：{type(e).__name__}: {str(e)[:120]}')
+        log.append(f'長期統計表未產生：{type(e).__name__}: {str(e)[:120]}')
+    long_list, long_h = long_cells, LONG_MAXH
+    if 'LONG2' in pro:
+        long_list, long_h = pro['LONG2'][1], pro['LONG2'][0]['H']
 
     # 高股息個股＋價差：殖利率 >= 5%、有獲利且配發率 <= 90%、20 日均成交值 >= 5,000 萬；
     # 價差面用長期 6 因子組合的 120 日歷史統計（2019–2024，含息還原價）排序，同機率再依殖利率。
@@ -1173,7 +1223,7 @@ def main(argv=None):
     try:
         YD = load_yield()
         if YD and (asof_d - date.fromisoformat(YD['Date'])).days <= 7:
-            lmap = {x['Code']: x for x in long_list}
+            lmap = {x['Code']: x for x in long_cells}
             out = []
             for c, (y, pe, pb) in YD['Rows'].items():
                 L_ = lmap.get(c)
@@ -1201,19 +1251,7 @@ def main(argv=None):
     try:
         if BW_MODEL.exists():
             bw_model = json.loads(BW_MODEL.read_text(encoding='utf-8'))
-            starts = {}
-            for c, fl in flags.items():
-                st = [reff(ym) for ym, v in fl.items() if v[0]]
-                if st:
-                    starts[c] = st
-            brd = bt[3] / bt[4] if bt[4] else 0.5
-            for c, F in feat.items():
-                if F['dates'][-1] != asof:
-                    continue
-                fx = bw_features(F, per[c], starts.get(c), asof_d, brd)
-                if not fx or fx[1] < MIN_VAL20:
-                    continue
-                x, val20 = fx
+            for c, (x, val20) in FX.items():
                 s = bw_score(bw_model, x)
                 close = per[c][-1][4]
                 bw_list.append({'Code': c, 'Name': names[c][0], 'Ind': IND.get(c, ''), 'Close': close,
@@ -1388,24 +1426,55 @@ def main(argv=None):
         rd = reff(latest_ym)
         window = {'RevYM': latest_ym, 'From': rd.isoformat(), 'To': (rd + timedelta(days=7)).isoformat(), 'Active': 0 <= (asof_d - rd).days <= 7}
     pk = {g['Key']: g['List'][:10] for g in (picks or {}).get('Groups', [])}
-    paper_rows = paper_record(asof, {'MAIN': main_list[:MAIN_RECORD], 'LONG': long_list[:MAIN_RECORD], 'LUON': luon_list[:LUON_RECORD], 'BW': bw_list[:BW_TOP], 'TOP': (combo['Top'][:20] if combo else []), 'S1': s1, 'S2': s2, 'STEADY': pk.get('STEADY', []), 'AGGR': pk.get('AGGR', [])}) if not a.asof else []
+    paper_rows = paper_record(asof, {**({'MAIN2': pro['MAIN2'][1][:pro['MAIN2'][0]['Best']['TopK']]} if 'MAIN2' in pro else {'MAIN': main_list[:MAIN_RECORD]}),
+                                    **({'LONG2': pro['LONG2'][1][:pro['LONG2'][0]['Best']['TopK']]} if 'LONG2' in pro else {'LONG': long_list[:MAIN_RECORD]}), 'LUON': luon_list[:LUON_RECORD], 'BW': bw_list[:BW_TOP], 'TOP': (combo['Top'][:20] if combo else []), 'S1': s1, 'S2': s2, 'STEADY': pk.get('STEADY', []), 'AGGR': pk.get('AGGR', [])}) if not a.asof else []
     paper = paper_eval(paper_rows, days, feat, per)
+    def pro_out(key, term, paper_rows):
+        """中期／長期獲利模型：依模型 Best 設定（前K名、持股數、出場）做紙上追蹤與明日可買。"""
+        mdl, lst = pro[key]
+        B = mdl['Best']
+        stop, trail, maxh, maxpos, topk = B.get('Stop'), B.get('Trail'), int(B['MaxH']), int(B['MaxPos']), int(B['TopK'])
+        pm = paper_main(paper_rows, days, feat, per, lst[:topk], key, maxh, maxpos, stop, trail, 0)
+        paper[key[:-1]] = {k: v for k, v in pm.items() if k not in ('Holdings', 'Buy', 'Free')}
+        ex = '、'.join(([f'收盤跌破進場價 -{int(stop * 100)}%'] if stop else []) + ([f'收盤從持有期間最高收盤回落 {int(trail * 100)}%'] if trail else []))
+        cut = int(min(v for v in (stop, trail, 0.2) if v) * 100)
+        thr = int(round(mdl['Thr'] * 100))
+        return {'Name': '獲利模型版', 'Term': term, 'H': maxh, 'Count': len(lst), 'Top': lst[:30], 'Buy': pm['Buy'], 'Free': pm['Free'],
+                'Holdings': pm['Holdings'], 'MaxPos': maxpos, 'TrainedTo': mdl.get('TrainedTo'),
+                'Badge': f'前推年化約 {B["CAGR"]:.0f}%・最大回撤約 {B["MDD"]:.0f}%（含滑價）',
+                'Short': f'最多 {maxpos} 檔、每檔約 {100 // maxpos}% 資金；每天只從機率前 {topk} 名依序補空位；隔日開盤買（開盤漲 ≥ 9.5% 不買）；{ex}，或持有滿 {maxh} 個交易日，隔日開盤賣。',
+                'RefLabel': f'出場參考 -{cut}%', 'RefNote': (f'出場參考以今日收盤估算；進場後出場價取「進場價 × {1 - stop:g}」與「持有期間最高收盤 × {1 - trail:g}」較高者，股價創高時跟著上移。' if stop and trail
+                            else f'出場參考以今日收盤估算；進場後改用「持有期間最高收盤 × {1 - trail:g}」，股價創高時出場價跟著上移。' if trail
+                            else f'停損參考以今日收盤估算；實際停損價＝進場價 × {1 - stop:g}。'),
+                'ProbLabel': f'{mdl["H"]} 日後漲 ≥{thr}% 機率',
+                'Rules': [f'選股：20 日均成交值 ≥ 5,000 萬；18 個價量／營收特徵的機率模型（目標「{mdl["H"]} 日後漲 ≥{thr}%」），每天依機率排序，只取前 {topk} 名',
+                          f'持股：最多 {maxpos} 檔，每檔約 {100 // maxpos}% 資金，全額投入（{term}用自己的一筆資金）',
+                          '進場：訊號隔日開盤買；開盤漲 ≥ 9.5% 不買；已持有的不重複買',
+                          f'出場：{ex} → 隔日開盤賣；否則最多持有 {maxh} 個交易日 → 隔日開盤賣',
+                          '紀律：不追加、不攤平、不因消息提早賣；單年可能虧 2～3 成，資金要能放得住'],
+                'Backtest': f'前推檢驗（pro_lab.py，每年只用前一年以前的資料訓練再交易，成本 0.485%＋滑價 0.3%）：32 種操作方式中獲利最高者。'
+                            f'2020–2026 年化約 {B["CAGR"]}%、最大回撤約 {B["MDD"]}%；2021–2026 年化約 {B["CAGR21"]}%；2025–2026 年化約 {B["CAGR25"]}%。'
+                            f'逐年：{B.get("Years") or PRO_YEARS.get(key, "—")}。勝率約 {B["Win"]:.0f}%，靠少數大賺的單子拉高報酬。機率已依前推實測校正。模型訓練資料到 {mdl.get("TrainedTo", "?")}，之後每月用新資料重新訓練。回測不保證未來。'}
+
     main = None
     try:
         if not paper_rows and PAPER.exists():
             with PAPER.open(encoding='utf-8') as fh:
                 paper_rows = list(csv.DictReader(fh))
-        pm = paper_main(paper_rows, days, feat, per, main_list)
-        paper['MAIN'] = {k: v for k, v in pm.items() if k not in ('Holdings', 'Buy', 'Free')}
-        main = {'Name': '多因子紀律版', 'Term': '中期', 'H': main_h, 'Count': len(main_list), 'Top': main_list[:30], 'Buy': pm['Buy'], 'Free': pm['Free'],
-                'Holdings': pm['Holdings'], 'MaxPos': MAIN_MAXPOS,
-                'Badge': '前推年化約 16%・最大回撤約 -37%（含滑價）',
-                'Rules': [f'選股：4 碼普通股、20 日均成交值 ≥ 5,000 萬；依 6 因子組合（近52週高、營收轉強、多頭趨勢、強於大盤、近20日漲停、波動收斂）2019–2024 的 {main_h} 日上漲機率排序',
-                          '持股：最多 20 檔，每檔約 5% 資金，全額投入',
-                          '進場：訊號隔日開盤買；開盤漲 ≥ 9.5% 不買；同一檔 20 個交易日內不重複買',
-                          f'出場：收盤跌破進場價 -20% → 隔日開盤賣；否則持有滿 {MAIN_MAXH} 個交易日 → 隔日開盤賣',
-                          '紀律：不追加、不攤平、不因消息提早賣，只照上面規則'],
-                'Backtest': f'前推檢驗（lab_test.py，最接近真實）：每年只用前一年以前的資料建表再交易，2020–2026 年化約 18%、加滑價 0.3% 後約 16%，最大回撤約 -37%，2022 年 -16%；同期大盤等權 13%、回撤 -31%。舊版「年化 33%」是建表和測試期重疊造成的高估，已停用。上漲機率已依前推實測校正（原始統計 60% 以上，實際約 54%）。回測不保證未來。'}
+        if 'MAIN2' in pro:
+            main = pro_out('MAIN2', '中期', paper_rows)
+        else:
+            pm = paper_main(paper_rows, days, feat, per, main_list)
+            paper['MAIN'] = {k: v for k, v in pm.items() if k not in ('Holdings', 'Buy', 'Free')}
+            main = {'Name': '多因子紀律版', 'Term': '中期', 'H': main_h, 'Count': len(main_list), 'Top': main_list[:30], 'Buy': pm['Buy'], 'Free': pm['Free'],
+                    'Holdings': pm['Holdings'], 'MaxPos': MAIN_MAXPOS,
+                    'Badge': '前推年化約 16%・最大回撤約 -37%（含滑價）',
+                    'Rules': [f'選股：4 碼普通股、20 日均成交值 ≥ 5,000 萬；依 6 因子組合（近52週高、營收轉強、多頭趨勢、強於大盤、近20日漲停、波動收斂）2019–2024 的 {main_h} 日上漲機率排序',
+                              '持股：最多 20 檔，每檔約 5% 資金，全額投入',
+                              '進場：訊號隔日開盤買；開盤漲 ≥ 9.5% 不買；同一檔 20 個交易日內不重複買',
+                              f'出場：收盤跌破進場價 -20% → 隔日開盤賣；否則持有滿 {MAIN_MAXH} 個交易日 → 隔日開盤賣',
+                              '紀律：不追加、不攤平、不因消息提早賣，只照上面規則'],
+                    'Backtest': f'前推檢驗（lab_test.py，最接近真實）：每年只用前一年以前的資料建表再交易，2020–2026 年化約 18%、加滑價 0.3% 後約 16%，最大回撤約 -37%，2022 年 -16%；同期大盤等權 13%、回撤 -31%。舊版「年化 33%」是建表和測試期重疊造成的高估，已停用。上漲機率已依前推實測校正（原始統計 60% 以上，實際約 54%）。回測不保證未來。'}
     except Exception as e:
         log.append(f'主策略追蹤未產生：{type(e).__name__}: {str(e)[:120]}')
     long_ = None
@@ -1413,17 +1482,20 @@ def main(argv=None):
         if not paper_rows and PAPER.exists():
             with PAPER.open(encoding='utf-8') as fh:
                 paper_rows = list(csv.DictReader(fh))
-        pl = paper_main(paper_rows, days, feat, per, long_list, 'LONG', LONG_MAXH)
-        paper['LONG'] = {k: v for k, v in pl.items() if k not in ('Holdings', 'Buy', 'Free')}
-        long_ = {'Name': '多因子穩健版', 'Term': '長期', 'H': long_h, 'Count': len(long_list), 'Top': long_list[:30], 'Buy': pl['Buy'], 'Free': pl['Free'],
-                 'Holdings': pl['Holdings'], 'MaxPos': MAIN_MAXPOS,
-                 'Badge': '⭐最佳・前推年化約 20%・最大回撤約 -33%（含滑價）',
-                 'Rules': [f'選股：同主策略的 6 因子組合，改依 2019–2024 的 {long_h} 日上漲機率排序',
-                           '持股：最多 20 檔，每檔約 5% 資金（用另一筆資金，不和中期主策略共用）',
-                           '進場：訊號隔日開盤買；開盤漲 ≥ 9.5% 不買；同一檔 20 個交易日內不重複買',
-                           f'出場：收盤跌破進場價 -20% → 隔日開盤賣；否則持有滿 {LONG_MAXH} 個交易日 → 隔日開盤賣',
-                           '紀律：不追加、不攤平、不因消息提早賣，只照上面規則'],
-                 'Backtest': f'前推檢驗（lab_test.py，最接近真實）：2020–2026 年化約 20.5%、加滑價 0.3% 後約 19.7%，最大回撤約 -33%，2022 年 -21%；2025–2026 年化 14%、回撤 -19%。三個策略中前推表現最好，但仍可能與 0050 相當，第二輪實驗比較中。上漲機率已校正：原始 60% 以上的實際約 58%，其餘約 49%。回測不保證未來。'}
+        if 'LONG2' in pro:
+            long_ = pro_out('LONG2', '長期', paper_rows)
+        else:
+            pl = paper_main(paper_rows, days, feat, per, long_list, 'LONG', LONG_MAXH)
+            paper['LONG'] = {k: v for k, v in pl.items() if k not in ('Holdings', 'Buy', 'Free')}
+            long_ = {'Name': '多因子穩健版', 'Term': '長期', 'H': long_h, 'Count': len(long_list), 'Top': long_list[:30], 'Buy': pl['Buy'], 'Free': pl['Free'],
+                     'Holdings': pl['Holdings'], 'MaxPos': MAIN_MAXPOS,
+                     'Badge': '⭐最佳・前推年化約 20%・最大回撤約 -33%（含滑價）',
+                     'Rules': [f'選股：同主策略的 6 因子組合，改依 2019–2024 的 {long_h} 日上漲機率排序',
+                               '持股：最多 20 檔，每檔約 5% 資金（用另一筆資金，不和中期主策略共用）',
+                               '進場：訊號隔日開盤買；開盤漲 ≥ 9.5% 不買；同一檔 20 個交易日內不重複買',
+                               f'出場：收盤跌破進場價 -20% → 隔日開盤賣；否則持有滿 {LONG_MAXH} 個交易日 → 隔日開盤賣',
+                               '紀律：不追加、不攤平、不因消息提早賣，只照上面規則'],
+                     'Backtest': f'前推檢驗（lab_test.py，最接近真實）：2020–2026 年化約 20.5%、加滑價 0.3% 後約 19.7%，最大回撤約 -33%，2022 年 -21%；2025–2026 年化 14%、回撤 -19%。三個策略中前推表現最好，但仍可能與 0050 相當，第二輪實驗比較中。上漲機率已校正：原始 60% 以上的實際約 58%，其餘約 49%。回測不保證未來。'}
     except Exception as e:
         log.append(f'長期追蹤未產生：{type(e).__name__}: {str(e)[:120]}')
     bw = None
