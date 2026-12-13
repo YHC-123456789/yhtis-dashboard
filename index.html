@@ -532,34 +532,47 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
 <script id="YHTIS_ETF_V1">
 (function(){'use strict';
  // 月領組合：三檔季配息 ETF 配息月份錯開，合計每月入帳。殖利率由使用者自行填入最新「近四季配息÷現價」。
- const ETF=[{c:'00919',n:'群益台灣精選高息',ex:'3、6、9、12 月',pay:[1,4,7,10]},{c:'0056',n:'元大高股息',ex:'1、4、7、10 月',pay:[2,5,8,11]},{c:'00878',n:'國泰永續高股息',ex:'2、5、8、11 月',pay:[3,6,9,12]}];
+ // 第 1 檔（3、6、9、12 月除息）可選 00713（低波動，預設）或 00919（殖利率較高、波動較大）
+ const SLOT0={'00713':'元大台灣高息低波','00919':'群益台灣精選高息'};
+ const ETF=[{c:'00713',n:SLOT0['00713'],ex:'3、6、9、12 月',pay:[1,4,7,10]},{c:'0056',n:'元大高股息',ex:'1、4、7、10 月',pay:[2,5,8,11]},{c:'00878',n:'國泰永續高股息',ex:'2、5、8、11 月',pay:[3,6,9,12]}];
  const NHI=0.0211,NHI_MIN=20000,KEY='yhtis.etf.v1';
- const D={goal:30000,y0:6,y1:6,y2:6,have:0,add:0};let S=Object.assign({},D);try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+ const D={goal:30000,s0:'00713',y0:6,y1:6,y2:6,gr:2,have:0,add:0};let S=Object.assign({},D);try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}if(!SLOT0[S.s0])S.s0='00713';
  const fmt=v=>Math.round(v).toLocaleString('zh-TW'),wan=v=>(v/1e4).toLocaleString('zh-TW',{maximumFractionDigits:1})+' 萬';
- function calc(){const g=Math.max(0,+S.goal||0),gross=g>=NHI_MIN?g/(1-NHI):g;
+ function calc(){ETF[0].c=S.s0;ETF[0].n=SLOT0[S.s0];const gr=(+S.gr||0)/100,g=Math.max(0,+S.goal||0),gross=g>=NHI_MIN?g/(1-NHI):g;
   const rows=ETF.map((e,i)=>{const y=Math.max(0.1,+S['y'+i]||0)/100;return Object.assign({},e,{y,need:gross*4/y,net:g})});
   const total=rows.reduce((a,r)=>a+r.need,0),avgY=rows.reduce((a,r)=>a+r.need*r.y,0)/(total||1);
-  let p=Math.max(0,+S.have||0),m=0;const add=Math.max(0,+S.add||0);if(p<total){while(p<total&&m<1200){p+=p*avgY/12+add;m++;}}
-  return {g,gross,rows,total,avgY,m,reach:p>=total};}
+  let p=Math.max(0,+S.have||0),m=0;const add=Math.max(0,+S.add||0);if(p<total){while(p<total&&m<1200){p+=p*Math.max(0,avgY+gr)/12+add;m++;}}
+  return {g,gross,rows,total,avgY,gr,m,reach:p>=total};}
  function render(){const c=document.getElementById('etf-card');if(!c)return;const r=calc();
   const cal=Array.from({length:12},(_,k)=>{const i=r.rows.findIndex(x=>x.pay.includes(k+1));return '<div class="c'+i+'"><b>'+(k+1)+' 月</b><br>'+r.rows[i].c+'<br>'+fmt(r.g)+'</div>'}).join('');
-  const prog=(+S.have||0)>=r.total?'目前本金已足夠 ✅':(r.reach?'照每月投入、配息全數再投入，約 <b>'+(r.m/12).toFixed(1)+' 年</b>（'+r.m+' 個月）可達成':'以目前投入金額 100 年內無法達成，請提高每月投入');
+  const prog=(+S.have||0)>=r.total?'目前本金已足夠 ✅':(r.reach?'照每月投入、配息全數再投入（含價差 '+(r.gr*100).toFixed(1)+'%/年），約 <b>'+(r.m/12).toFixed(1)+' 年</b>（'+r.m+' 個月）可達成':'以目前投入金額 100 年內無法達成，請提高每月投入');
   c.querySelector('#etf-out').innerHTML=
-   '<div class="etf-sum"><div><small class="minor">需要總本金</small><b>'+wan(r.total)+'</b></div><div><small class="minor">平均殖利率</small><b>'+(r.avgY*100).toFixed(2)+'%</b></div><div><small class="minor">每次配息（扣健保前）</small><b>'+fmt(r.gross)+'</b></div><div><small class="minor">達成進度</small><b>'+((+S.have||0)/(r.total||1)*100).toFixed(1)+'%</b></div></div>'
+   '<div class="etf-sum"><div><small class="minor">需要總本金</small><b>'+wan(r.total)+'</b></div><div><small class="minor">年總報酬（配息＋價差）</small><b>'+(r.avgY*100).toFixed(1)+'% + '+(r.gr*100).toFixed(1)+'% = '+((r.avgY+r.gr)*100).toFixed(1)+'%</b></div><div><small class="minor">每次配息（扣健保前）</small><b>'+fmt(r.gross)+'</b></div><div><small class="minor">達成進度</small><b>'+((+S.have||0)/(r.total||1)*100).toFixed(1)+'%</b></div></div>'
    +'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>ETF</th><th class="hide-m">除息月</th><th>入帳月（約）</th><th>殖利率</th><th>要買金額</th></tr></thead><tbody>'
    +r.rows.map((x,i)=>'<tr><td><b>'+x.c+'</b><br><small class="minor">'+x.n+'</small></td><td class="hide-m">'+x.ex+'</td><td>'+x.pay.join('、')+' 月</td><td>'+(x.y*100).toFixed(1)+'%</td><td><b>'+wan(x.need)+'</b></td></tr>').join('')+'</tbody></table></div>'
    +'<h3 style="font-size:14px;margin:12px 0 2px">每月入帳（扣二代健保後，約）</h3><div class="etf-cal">'+cal+'</div>'
    +'<p class="minor" style="margin:8px 0">'+prog+'。</p>';}
+ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+ function divRender(V){const c=document.getElementById('div-card');if(!c)return;
+  if(!V){c.innerHTML='<h2 style="margin:0">高股息個股＋價差</h2><p class="minor">今日未產生（殖利率資料下次每日更新後出現）。</p>';return;}
+  const rows=V.Top.map(x=>'<tr data-code="'+esc(x.Code)+'" style="cursor:pointer"><td>'+x.Rank+'</td><td><b>'+esc(x.Code)+' '+esc(x.Name)+'</b><br><small class="minor">'+esc(x.Ind)+'</small></td><td>'+x.Close+'</td><td><b>'+x.Yield+'%</b></td><td>'+x.Prob+'%<br><small class="minor">平均 '+(x.Mean>0?'+':'')+x.Mean+'%</small></td><td class="hide-m">'+x.PE+'</td><td class="hide-m">'+x.Payout+'%</td><td class="hide-m">'+(x.R60>0?'+':'')+x.R60+'%</td></tr>').join('');
+  c.innerHTML='<div class="toolrow" style="flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">高股息個股＋價差｜'+V.Count+' 檔符合</h2><p class="minor" style="margin:5px 0">'+esc(V.Rule)+'</p></div><span class="badge">殖利率資料 '+esc(V.Date)+'</span></div>'
+   +(rows?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>#</th><th>股票</th><th>收盤</th><th>殖利率</th><th>120日上漲機率<br><small>（含息，價差面）</small></th><th class="hide-m">本益比</th><th class="hide-m">配發率</th><th class="hide-m">近60日</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p class="minor">今天沒有符合條件的股票。</p>')
+   +'<div class="warnbox"><b>怎麼搭配 ETF</b><br>① 個股只當加碼，最多放 20～30% 資金，至少分 5 檔、不同產業。<br>② 個股多半一年配一次（7～9 月），月領現金流仍以上面三檔 ETF 為主。<br>③ '+esc(V.Note)+'</div>';
+  c.querySelectorAll('tr[data-code]').forEach(tr=>tr.addEventListener('click',()=>{const i=document.getElementById('stock-input'),b=document.getElementById('stock-go');if(i&&b){i.value=tr.dataset.code;b.click();}if(typeof showTab==='function')showTab('stock');}));}
+ function divLoad(){fetch('./v5/intel_latest.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(x=>divRender(x&&x.Div)).catch(()=>divRender(null));}
  function build(){const d=document.getElementById('etf');if(!d||document.getElementById('etf-card'))return;
   const c=document.createElement('div');c.className='card';c.id='etf-card';c.style.marginBottom='14px';
   const f=(k,t)=>'<div><label for="etf-'+k+'">'+t+'</label><input id="etf-'+k+'" data-k="'+k+'" type="number" inputmode="decimal" min="0" step="any" value="'+S[k]+'"></div>';
   c.innerHTML='<div class="toolrow" style="flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">ETF 月領組合｜每月領 '+'<span id="etf-goal-t"></span></h2><p class="minor" style="margin:5px 0">三檔季配息高股息 ETF 配息月份錯開，每個月都有一檔入帳。不是買進建議。</p></div><span class="badge">長期存股</span></div>'
-   +'<div class="etf-in">'+f('goal','每月想領（元）')+f('y0','00919 殖利率 %')+f('y1','0056 殖利率 %')+f('y2','00878 殖利率 %')+f('have','目前已投入本金（元）')+f('add','每月可再投入（元）')+'</div>'
-   +'<p class="minor" style="margin:0">殖利率請填最新「近四季配息合計 ÷ 現價」（券商 App 或 MoneyDJ 可查），保守建議 6%。輸入只存在這台裝置。</p>'
+   +'<div class="etf-in">'+f('goal','每月想領（元）')+'<div><label for="etf-s0">1、4、7、10 月入帳的檔</label><select id="etf-s0" data-k="s0" style="width:100%;margin-top:3px;padding:7px 9px;border:1px solid #cfd8e3;border-radius:8px;font-size:15px;background:transparent;color:inherit">'+Object.keys(SLOT0).map(k=>'<option value="'+k+'"'+(k===S.s0?' selected':'')+'>'+k+' '+SLOT0[k]+(k==='00713'?'（穩）':'（高息）')+'</option>').join('')+'</select></div>'+f('y0','<span id="etf-c0">'+S.s0+'</span> 殖利率 %')+f('y1','0056 殖利率 %')+f('y2','00878 殖利率 %')+f('gr','股價年成長（價差）%')+f('have','目前已投入本金（元）')+f('add','每月可再投入（元）')+'</div>'
+   +'<p class="minor" style="margin:0">殖利率請填最新「近四季配息合計 ÷ 現價」（券商 App 或 MoneyDJ 可查），保守建議 6%。價差＝每年股價漲幅，高股息 ETF 長期多在 0～3%，保守填 0～2%。輸入只存在這台裝置。</p>'
    +'<div id="etf-out"></div>'
    +'<div class="warnbox"><b>注意</b><br>① 配息不保證，景氣差會減配（例如 2022 年），建議另留一年生活費當緩衝。<br>② 單筆配息 ≥ 2 萬元扣二代健保 2.11%，上方需要的本金已含這部分。<br>③ 股利併入所得稅，可抵減 8.5%（每戶上限 8 萬元）。<br>④ 要看「股價＋配息」總報酬；若配息後股價一路下滑，代表在配本金。<br>⑤ 本金還不夠時：配息全部再投入，達標後再改領出。</div>';
-  d.appendChild(c);
-  const t=()=>{const e=document.getElementById('etf-goal-t');if(e)e.textContent=fmt(+S.goal||0)+' 元'};t();
+  const dc=document.createElement('div');dc.className='card';dc.id='div-card';dc.style.marginBottom='14px';dc.innerHTML='<h2 style="margin:0">高股息個股＋價差</h2><p class="minor">載入中…</p>';
+  d.appendChild(c);d.appendChild(dc);divLoad();
+  const t=()=>{const e=document.getElementById('etf-goal-t');if(e)e.textContent=fmt(+S.goal||0)+' 元';const k=document.getElementById('etf-c0');if(k)k.textContent=S.s0};t();
+  c.addEventListener('change',e=>{if(e.target.id==='etf-s0'){S.s0=e.target.value;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(_){}t();render();}});
   c.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k)return;S[k]=e.target.value;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(_){}t();render();});
   render();}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',build,{once:true});else build();

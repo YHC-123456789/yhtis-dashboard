@@ -699,6 +699,101 @@ def luon_eval(rows, feat):
             'Recent': sorted(out, key=lambda x: (x['Date'], x['Rank']), reverse=True)[:40]}
 
 
+# ---------------- 殖利率／本益比（高股息個股）----------------
+YIELD = ROOT / 'v5_history/revenue/yield.json'  # 放在既有提交目錄（每日流程已 git add v5_history/revenue）
+DIV_MIN_Y = 5.0       # 殖利率 >= 5%
+DIV_MAX_PAYOUT = 0.9  # 配發率（殖利率 × 本益比）<= 90%，避免把老本配光
+YIELD_MIN_ROWS = {'TWSE': 600, 'TPEx': 400}
+
+
+def yield_urls(market, d):
+    dt = date.fromisoformat(d)
+    if market == 'TWSE':
+        q = f'date={dt:%Y%m%d}&selectType=ALL&response=json'
+        return [f'https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_d?{q}',
+                f'https://www.twse.com.tw/exchangeReport/BWIBBU_d?{q}',
+                'https://openapi.twse.com.tw/v1/exchangeReport/BWIBBU_ALL']
+    roc = f'{dt.year - 1911}/{dt:%m/%d}'
+    return [f'https://www.tpex.org.tw/www/zh-tw/afterTrading/peQryDate?date={dt:%Y/%m/%d}&response=json',
+            f'https://www.tpex.org.tw/web/stock/aftertrading/peratio_analysis/pera_result.php?l=zh-tw&o=json&d={roc}',
+            'https://www.tpex.org.tw/openapi/v1/tpex_mainboard_peratio_analysis']
+
+
+def parse_yield(raw, market):
+    """回傳 {code: [殖利率%, 本益比 or None, 淨值比 or None]}；欄位依名稱對應，找不到就丟例外。"""
+    doc = json.loads(raw.decode('utf-8-sig') if isinstance(raw, bytes) else raw)
+    tables = []
+    if isinstance(doc, list) and doc and isinstance(doc[0], dict):
+        keys = list(doc[0].keys())
+        tables.append((keys, [[r.get(k) for k in keys] for r in doc]))
+    elif isinstance(doc, dict):
+        if doc.get('fields') and doc.get('data'):
+            tables.append((doc['fields'], doc['data']))
+        for tb in doc.get('tables') or []:
+            if isinstance(tb, dict) and tb.get('fields') and tb.get('data'):
+                tables.append((tb['fields'], tb['data']))
+        if doc.get('aaData'):  # 櫃買舊版：代號,名稱,本益比,每股股利,股利年度,殖利率(%),股價淨值比
+            tables.append((['代號', '名稱', '本益比', '每股股利', '股利年度', '殖利率', '股價淨值比'], doc['aaData']))
+
+    def col(fields, *pats):
+        for i, f in enumerate(fields):
+            s = str(f)
+            if any(re.search(pt, s, re.I) for pt in pats):
+                return i
+        return None
+    for fields, data in tables:
+        ci = col(fields, r'代號', r'^Code$', r'CompanyCode', r'SecuritiesCode')
+        yi = col(fields, r'殖利率', r'Yield')
+        pi = col(fields, r'本益比', r'^PE', r'EarningRatio', r'PEratio')
+        bi = col(fields, r'淨值比', r'^PB', r'BookRatio', r'PBratio')
+        if ci is None or yi is None:
+            continue
+        out = {}
+        for r in data:
+            if len(r) != len(fields):
+                continue
+            c = str(r[ci]).strip()
+            if not STOCK.fullmatch(c):
+                continue
+            y = num(r[yi])
+            if y is None or not 0 <= y <= 40:
+                continue
+            pe = num(r[pi]) if pi is not None else None
+            pb = num(r[bi]) if bi is not None else None
+            out[c] = [y, pe if pe and pe > 0 else None, pb if pb and pb > 0 else None]
+        if len(out) < YIELD_MIN_ROWS[market]:
+            raise ValueError(f'YIELD_ROWS_LOW {market} {len(out)}')
+        if sum(1 for v in out.values() if v[0] > 0) < 0.3 * len(out):
+            raise ValueError(f'YIELD_MOSTLY_ZERO {market}')
+        return out
+    raise ValueError(f'YIELD_TABLE_NOT_FOUND {market}')
+
+
+def fetch_yield(asof, log, status):
+    rows, got = {}, []
+    for mk in ('TWSE', 'TPEx'):
+        errs = []
+        for u in yield_urls(mk, asof):
+            try:
+                rows.update(parse_yield(get(u), mk))
+                got.append(mk)
+                break
+            except Exception as e:
+                errs.append(f'{u.split("?")[0].rsplit("/", 1)[-1]}: {type(e).__name__}: {str(e)[:80]}')
+        else:
+            log.append(f'殖利率 {mk} 未取得：' + ' | '.join(errs))
+    status['yield'] = {'Markets': got, 'Rows': len(rows)}
+    if 'TWSE' in got:
+        atomic_write(YIELD, (json.dumps({'Date': asof, 'Markets': got, 'Rows': rows}, ensure_ascii=False, separators=(',', ':')) + '\n').encode('utf-8'))
+
+
+def load_yield():
+    try:
+        return json.loads(YIELD.read_text(encoding='utf-8'))
+    except Exception:
+        return None
+
+
 def dmi_series(H, L, C, n=14):
     """Wilder DMI，與研究程式 pandas ewm(alpha=1/14, adjust=False) 相同算法。回傳 (+DI, -DI, ADX 序列)。"""
     al = 1 / n
@@ -751,6 +846,10 @@ def main(argv=None):
     if not a.offline:
         fetch_revenue(today, log)
         fetch_news(today.isoformat(), log, status)
+        try:
+            fetch_yield(asof, log, status)
+        except Exception as e:
+            log.append(f'殖利率未取得：{type(e).__name__}: {str(e)[:120]}')
 
     # 價格特徵與廣度
     feat = {}
@@ -988,6 +1087,35 @@ def main(argv=None):
         long_list, long_h = cell_list(LONG_CELLS)
     except Exception as e:
         log.append(f'長期名單未產生：{type(e).__name__}: {str(e)[:120]}')
+
+    # 高股息個股＋價差：殖利率 >= 5%、有獲利且配發率 <= 90%、20 日均成交值 >= 5,000 萬；
+    # 價差面用長期 6 因子組合的 120 日歷史統計（2019–2024，含息還原價）排序，同機率再依殖利率。
+    div = None
+    try:
+        YD = load_yield()
+        if YD and (asof_d - date.fromisoformat(YD['Date'])).days <= 7:
+            lmap = {x['Code']: x for x in long_list}
+            out = []
+            for c, (y, pe, pb) in YD['Rows'].items():
+                L_ = lmap.get(c)
+                if not L_ or y < DIV_MIN_Y or not pe:
+                    continue
+                payout = y * pe / 100
+                if payout > DIV_MAX_PAYOUT:
+                    continue
+                out.append({'Code': c, 'Name': L_['Name'], 'Ind': L_['Ind'], 'Close': L_['Close'], 'Yield': round(y, 2),
+                            'PE': round(pe, 1), 'PB': (round(pb, 2) if pb else None), 'Payout': round(payout * 100),
+                            'Prob': L_['Prob'], 'Mean': L_['Mean'], 'R60': L_['R60'], 'Val20': L_['Val20'], 'Factors': L_['Factors']})
+            out.sort(key=lambda x: (-x['Prob'], -x['Yield'], x['Code']))
+            for i, x in enumerate(out, 1):
+                x['Rank'] = i
+            div = {'Date': YD['Date'], 'Markets': YD.get('Markets', []), 'Count': len(out), 'Top': out[:30],
+                   'Rule': f'殖利率 ≥ {DIV_MIN_Y:g}%（近一年現金股利 ÷ 股價）、本益比 > 0 且配發率（殖利率 × 本益比）≤ {DIV_MAX_PAYOUT:.0%}、20 日均成交值 ≥ 5,000 萬；依「120 日含息上漲機率」排序（價差面），同機率再比殖利率。',
+                   'Note': '殖利率用去年的股利計算，今年可能調整；個股配息多集中在 7～9 月、一年一次。上漲機率為 2019–2024 同條件股票的歷史統計，不是保證。'}
+        elif YD:
+            log.append(f'殖利率資料過舊（{YD["Date"]}），高股息名單未產生')
+    except Exception as e:
+        log.append(f'高股息名單未產生：{type(e).__name__}: {str(e)[:120]}')
 
     # 漲停隔日沖觀察（理論值）：今日「盤中攻漲停」（收漲停、開盤未漲停），20 日均成交值 >= 5,000 萬，依今日成交值排序。
     # limitup_test.py（2019–2026）：收盤買→隔日開盤賣 每筆平均 +2.2%（未扣成本）、扣成本後勝率 69%；但收漲停多半買單排隊，實際成交率未知。
@@ -1229,6 +1357,7 @@ def main(argv=None):
         'Main': main,
         'Long': long_,
         'Luon': luon,
+        'Div': div,
         'Entry': entry,
         'Note': '消息面為關鍵字判讀，未經回測，僅供參考；名單非保證獲利。',
         'Log': log, 'Stocks': stocks,

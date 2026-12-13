@@ -75,6 +75,14 @@ def verify(root=ROOT):
         v = [s['ValToday'] for s in lo['Today']]
         if v != sorted(v, reverse=True):
             fail('隔日沖觀察未依成交值排序')
+    dv = rep.get('Div')
+    if dv:
+        for s in dv['Top']:
+            if s['Yield'] < 5 or not s['PE'] or s['Payout'] > 90 or s['Val20'] < 0.5:
+                fail(f'高股息 {s["Code"]} 不符條件')
+        k = [(-s['Prob'], -s['Yield']) for s in dv['Top']]
+        if k != sorted(k):
+            fail('高股息排序錯誤')
     cb = rep.get('Combo')
     if cb:
         p = [(x['P60'], x['M60']) for x in cb['Top']]
