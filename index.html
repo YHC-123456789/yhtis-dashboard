@@ -555,7 +555,7 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
   const open=!!st.news;f.classList.toggle('open',open);f.firstChild.setAttribute('aria-expanded',open);
   f.firstChild.addEventListener('click',()=>{const o=!f.classList.contains('open');f.classList.toggle('open',o);f.firstChild.setAttribute('aria-expanded',o);try{const s=JSON.parse(localStorage.getItem('yhtis.fold.v1')||'{}');s.news=o;localStorage.setItem('yhtis.fold.v1',JSON.stringify(s))}catch(e){}});
   const get=u=>fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
-  Promise.all([get('./v5/intel_latest.json'),get('./daily_screen/latest.json')]).then(([x,ds])=>{I=x;window.YHTIS_INTEL=x;render(ds&&ds.AsOfDate);dtRender();comboRender();timingRender();picksRender();mainRender();sectorRender();trackRender();luonRender();bwRender();valRender();if(window.YHTIS_WATCH_CARD)window.YHTIS_WATCH_CARD();
+  Promise.all([get('./v5/intel_latest.json'),get('./daily_screen/latest.json')]).then(([x,ds])=>{I=x;window.YHTIS_INTEL=x;render(ds&&ds.AsOfDate);dtRender();comboRender();timingRender();picksRender();mainRender();sectorRender();trackRender();luonRender();bwRender();valRender();if(window.YHTIS_OV)window.YHTIS_OV();if(window.YHTIS_WATCH_CARD)window.YHTIS_WATCH_CARD();
    if(typeof selected!=='undefined'&&selected)stockCard(selected);});
   const prev0=window.YHTIS_V5_FOR;if(!(prev0&&prev0.__intel)){window.YHTIS_V5_FOR=function(code){if(prev0)prev0.apply(this,arguments);stockCard(code)};window.YHTIS_V5_FOR.__intel=1;}
  }
@@ -652,12 +652,75 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
 #dashboard[data-only] > [data-sec]:not([data-sec~="sel"]){display:none!important}
 @media (max-width:760px){#dash-subnav{top:54px}}
 </style>
+<style id="YHTIS_OV_CSS">
+#ov-card .ov-mk{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:14px;color:#445;margin:4px 0 14px}
+#ov-card .ov-mk b{font-size:16px;color:#172338}
+#ov-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.ov-t{border:1px solid #dde6f0;border-radius:14px;padding:14px;background:#fff;display:flex;flex-direction:column;gap:8px}
+.ov-t.hot{border-color:#f0b429;box-shadow:0 0 0 2px #fdf0c8 inset}
+.ov-h{display:flex;flex-direction:column;gap:2px}
+.ov-h strong{font-size:16px}
+.ov-perf{font-size:12px;color:#1d6b3a;font-weight:700;white-space:nowrap}
+.ov-perf i{font-style:normal;color:#8a5a00}
+.ov-st{font-size:14px;font-weight:700;padding:6px 10px;border-radius:8px;background:#f2f5f9;color:#334}
+.ov-st.buy{background:#fff4e0;color:#a8550b}
+.ov-names{display:flex;flex-wrap:wrap;gap:6px}
+.ov-names button{all:unset;cursor:pointer;font-size:13px;padding:3px 8px;border-radius:6px;background:#eef3fb;color:#1f4fa8}
+.ov-names button:hover{background:#dce7f8}
+.ov-pp{font-size:12px;color:#667}
+.ov-go{all:unset;cursor:pointer;font-size:13px;color:#1f4fa8;font-weight:700;margin-top:auto}
+#ov-multi table{width:100%}
+#ov-multi td,#ov-multi th{padding:8px 6px;font-size:14px;text-align:left;border-bottom:1px solid #eef2f6}
+#ov-multi .tag{display:inline-block;font-size:12px;padding:2px 7px;border-radius:6px;background:#eef3fb;color:#1f4fa8;margin:2px 4px 2px 0}
+#ov-card .ov-ref{font-size:13px;color:#778;margin-top:12px}
+@media (max-width:600px){#ov-grid{grid-template-columns:1fr}#ov-multi td:nth-child(3),#ov-multi th:nth-child(3){display:none}}
+</style>
+<script id="YHTIS_OV_V1">
+(function(){'use strict';
+ const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const pc=v=>v==null?'—':'<span style="color:'+(v>0?'#d92d20':v<0?'#039855':'inherit')+'">'+(v>0?'+':'')+(+v).toFixed(1)+'%</span>';
+ // 依前推年化排序（含滑價）；k＝子頁籤，p＝紙上追蹤代號
+ function strats(I){const P=I.Picks&&I.Picks.Groups?I.Picks.Groups.find(g=>g.Key==='STEADY'):null;
+  const nm=r=>(r||[]).map(x=>({c:x.Code,n:x.Name}));
+  return [
+   {k:'bw',t:'🚀 飆股雷達',perf:'年化 44%',dd:'回撤 -48%',p:'BW',buy:nm(I.BW&&I.BW.Buy),top:nm(I.BW&&I.BW.Top).slice(0,10),hold:I.BW&&I.BW.Holdings,mp:I.BW&&I.BW.MaxPos,note:'60 日內大漲機率'},
+   {k:'picks',t:'🛡️ 穩健組',perf:'年化 36%',dd:'回撤 -36%',p:'STEADY',buy:nm(P&&P.List),top:nm(P&&P.List),hold:null,mp:8,note:'近52週高＋多頭＋收斂＋ADX'},
+   {k:'val',t:'💎 估值選股',perf:'年化 33%',dd:'回撤 -19%',p:'VAL',buy:nm(I.Val&&I.Val.Buy),top:nm(I.Val&&I.Val.Top).slice(0,10),hold:I.Val&&I.Val.Holdings,mp:I.Val&&I.Val.MaxPos,note:'便宜＋營收轉強＋多頭',month:!(I.Val&&I.Val.SignalDay)},
+   {k:'main',t:'⏱️ 中期 40 日',perf:'年化 28%',dd:'回撤 -48%',p:'MAIN',buy:nm(I.Main&&I.Main.Buy),top:nm(I.Main&&I.Main.Top).slice(0,20),hold:I.Main&&I.Main.Holdings,mp:I.Main&&I.Main.MaxPos,note:'40 日漲 ≥10% 機率'},
+   {k:'long',t:'📅 長期 120 日',perf:'年化 26%',dd:'回撤 -48%',p:'LONG',buy:nm(I.Long&&I.Long.Buy),top:nm(I.Long&&I.Long.Top).slice(0,10),hold:I.Long&&I.Long.Holdings,mp:I.Long&&I.Long.MaxPos,note:'120 日漲 ≥20% 機率'}];}
+ function go(k){const b=document.querySelector('#dash-subnav button[data-k="'+k+'"]');if(b)b.click();}
+ function render(){const I=window.YHTIS_INTEL;if(!I)return;const d=document.getElementById('dashboard');if(!d)return;
+  let c=document.getElementById('ov-card');if(!c){c=document.createElement('div');c.className='card';c.id='ov-card';c.style.marginBottom='14px';d.appendChild(c);}
+  const S=strats(I),T=I.Timing||{},M=I.Market||{};
+  const tiles=S.map(s=>{const pp=(I.Paper||{})[s.p]||{};const holdN=s.hold?s.hold.filter(h=>h.Status==='持有中').length:(pp.Holding||0);
+   const held=new Set(((pp.Trades)||[]).filter(t=>t.Status==='持有中').map(t=>t.Code));if(s.k==='picks')s.buy=s.buy.filter(x=>!held.has(x.c));
+   const st=s.buy.length?'<div class="ov-st buy">🔔 明天開盤買進 '+s.buy.length+' 檔</div>':s.month?'<div class="ov-st">月底才選股・今天不動作</div>':(s.k==='picks'&&s.top.length?'<div class="ov-st">符合 '+s.top.length+' 檔・都已持有</div>':'<div class="ov-st">今天沒有新買進</div>');
+   const list=(s.buy.length?s.buy:s.top).slice(0,5);
+   const names=list.length?'<div class="ov-names">'+list.map(x=>'<button type="button" data-c="'+e(x.c)+'">'+e(x.c+' '+x.n)+'</button>').join('')+'</div>':'<div class="ov-pp">今天沒有符合的股票</div>';
+   const lab=s.buy.length?'買進名單':'目前排名前段';
+   const paper=pp.Entered?('紙上追蹤：已進場 '+pp.Entered+' 筆・平均 '+pc(pp.AvgRet)+'・持有中 '+holdN+(s.mp?'／'+s.mp:'')+' 檔'):'紙上追蹤：尚無紀錄';
+   return '<div class="ov-t'+(s.buy.length?' hot':'')+'"><div class="ov-h"><strong>'+s.t+'</strong><span class="ov-perf">'+s.perf+' <i>'+s.dd+'</i></span></div>'+st+
+    '<div class="ov-pp">'+e(s.note)+'・'+lab+'</div>'+names+'<div class="ov-pp">'+paper+'</div><button type="button" class="ov-go" data-k="'+s.k+'">看完整 →</button></div>';}).join('');
+  // 多策略同時選中
+  const m=new Map();S.forEach(s=>{const seen=new Set();s.top.concat(s.buy).forEach(x=>{if(seen.has(x.c))return;seen.add(x.c);if(!m.has(x.c))m.set(x.c,{n:x.n,s:[]});m.get(x.c).s.push(s.t.replace(/^\S+\s/,''));});});
+  const st=I.Stocks||{};const multi=[...m.entries()].filter(([,v])=>v.s.length>=2).sort((a,b)=>b[1].s.length-a[1].s.length);
+  const mrow=multi.slice(0,15).map(([c,v])=>{const q=st[c]||{};return '<tr><td><button type="button" class="ov-names" style="all:unset;cursor:pointer;color:#1f4fa8;font-weight:700" data-c="'+e(c)+'">'+e(c+' '+v.n)+'</button></td><td><b>'+v.s.length+'</b> 個</td><td>'+(q.Close!=null?e(q.Close):'—')+'</td><td>'+v.s.map(x=>'<span class="tag">'+e(x)+'</span>').join('')+'</td></tr>';}).join('');
+  c.innerHTML='<div class="toolrow"><h2 style="margin:0">📋 今日總覽｜'+e(I.AsOfDate||'')+' 收盤後</h2><span class="badge verified">年化＝2020–26 前推驗證、含成本滑價</span></div>'+
+   '<div class="ov-mk"><span>市場狀態 <b>'+e(M.State||T.Zone||'—')+'</b></span><span>站上 20 日線 <b>'+(T.AboveMA20Pct??M.AboveMA20Pct??'—')+'%</b></span><span>上漲 '+e(M.Up??'—')+'／下跌 '+e(M.Down??'—')+'</span><span>漲停 '+e(M.LimitUp??'—')+' 檔</span></div>'+
+   '<div id="ov-grid">'+tiles+'</div>'+
+   '<div id="ov-multi" style="margin-top:18px"><h3 style="font-size:16px;margin:0 0 4px">⭐ 同時被多個策略選中</h3><p class="minor" style="margin:0 0 6px">各策略名單互相重疊的股票，可優先觀察（未另做回測）。</p>'+
+   (mrow?'<div class="table-wrap"><table><thead><tr><th>股票</th><th>策略數</th><th>收盤</th><th>哪些策略</th></tr></thead><tbody>'+mrow+'</tbody></table></div>':'<p class="minor">今天沒有重疊的股票。</p>')+'</div>'+
+   '<div class="ov-ref">參考用、不建議照做：多因子（前推僅 12%）、短期隔日沖（虧損）。點股票名稱看個股分析。</div>';
+  c.onclick=ev=>{const b=ev.target.closest('[data-c]');if(b&&typeof chooseStock==='function'){chooseStock(b.dataset.c);return;}const g=ev.target.closest('.ov-go');if(g)go(g.dataset.k);};}
+ window.YHTIS_OV=render;
+})();
+</script>
 <script id="YHTIS_SUBNAV_V1">
 (function(){'use strict';
- // 排序：自選第一，其後依前推檢驗年化（lab_test.py 2020–2026，含滑價 0.3%）；未做前推的放後面；第 4 欄為標示
- const SECS=[['watch','自選','watch-card',''],['bw','🚀飆股雷達','bw-card','獲利最高・波動大'],['val','💎估值選股','val-card','前推33%・回撤最小'],['main','中期 40日','main-card','獲利模型・前推28%'],['long','長期 120日','long-card','獲利模型・前推26%'],['combo','多因子','combo-card','前推僅12%・參考'],['picks','今日選股','picks-card','前推✓穩健組36%'],['luon','短期隔日沖','luon-card','虧損・只觀察'],['track','持股・成績','track-card',''],['more','更多資料','more-fold',''],['all','全部','','']];
+ // 排序：今日總覽第一、自選第二，其後依前推檢驗年化（lab_test.py 2020–2026，含滑價 0.3%）；未做前推的放後面；第 4 欄為標示
+ const SECS=[['ov','📋今日總覽','ov-card','先看這裡'],['watch','⭐自選','watch-card',''],['bw','🚀飆股雷達','bw-card','前推44%・波動大'],['picks','🛡️穩健組','picks-card','前推36%'],['val','💎估值選股','val-card','前推33%・回撤最小'],['main','⏱️中期 40日','main-card','前推28%'],['long','📅長期 120日','long-card','前推26%'],['track','持股・成績','track-card','紙上追蹤'],['combo','多因子','combo-card','前推12%・參考'],['luon','短期隔日沖','luon-card','虧損・只觀察'],['more','更多資料','more-fold',''],['all','全部','','']];
  const MORE=['timing-card','intel-card','fold-sector','fold-news','today-card','fold-v5','fold-rank','fold-market'];
- const KEY='yhtis.subnav.v1';let cur='all';try{cur=localStorage.getItem(KEY)||'all'}catch(e){}if(!SECS.some(x=>x[0]===cur))cur='all';
+ const KEY='yhtis.subnav.v2';let cur='ov';try{cur=localStorage.getItem(KEY)||'ov'}catch(e){}if(!SECS.some(x=>x[0]===cur))cur='ov';
  function moreFold(d){let f=document.getElementById('more-fold');if(!f){f=document.createElement('section');f.className='fold';f.id='more-fold';
    f.innerHTML='<button class="fold-head" type="button" aria-expanded="false"><span class="arrow">▸</span><span>更多資料（參考用）</span><span class="hint">進場時機細節、綜合判讀、產業、消息、V5、市場總覽</span></button><div class="fold-body" id="more-body"></div>';
    f.firstChild.addEventListener('click',()=>{const o=!f.classList.contains('open');f.classList.toggle('open',o);f.firstChild.setAttribute('aria-expanded',o)});d.appendChild(f);}return f;}
