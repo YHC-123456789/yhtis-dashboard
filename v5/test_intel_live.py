@@ -87,6 +87,19 @@ def verify(root=ROOT):
                 fail(f'飆股雷達 {s["Code"]} 出場參考價錯誤')
         if len(bw['Buy']) > bw['Free'] or not 0 <= bw['Free'] <= bw['MaxPos'] == 5:
             fail('飆股雷達空位數異常')
+    vl = rep.get('Val')
+    if vl:
+        ch = [s['Cheap'] or 0 for s in vl['Top']]
+        if ch != sorted(ch, reverse=True):
+            fail('估值選股未依便宜度排序')
+        for s in vl['Top']:
+            a_ = vl['All'].get(s['Code']) or {}
+            if a_.get('V') != 'A' or not a_.get('Rev') or not a_.get('Tr') or a_.get('Low52') or s['Lab'] not in ('便宜', '合理'):
+                fail(f'估值選股 {s["Code"]} 不符條件')
+            if abs(s['ExitRef'] - s['Close'] * 0.8) > 0.02:
+                fail(f'估值選股 {s["Code"]} 出場參考價錯誤')
+        if len(vl['Buy']) > vl['Free'] or not 0 <= vl['Free'] <= vl['MaxPos'] == 15 or (vl['Buy'] and not vl['SignalDay']):
+            fail('估值選股空位／選股日異常')
     dv = rep.get('Div')
     if dv:
         for s in dv['Top']:

@@ -84,6 +84,12 @@ BW_TOP = 10           # 每日列出／記錄機率前 10 名
 BW_MAXPOS = 5         # 紙上追蹤最多 5 檔、每檔 20% 資金
 BW_TRAIL = 0.20       # 收盤從持有期最高收盤回落 20% → 隔日開盤賣（不設固定停損；回測停損反而較差）
 BW_MAXH = 60          # 最長持有 60 個交易日
+VAL_MAXPOS = 15       # 💎估值選股（本機 val_wf2.py 前推驗證 2020–2026：年化 33.4%、回撤 -19%）：最多 15 檔
+VAL_TRAIL = 0.20      # 收盤從持有期間最高收盤回落 20% → 隔日開盤賣
+VAL_MAXH = 60         # 最長持有 60 個交易日
+VAL_CLOSED = {'2026-01-01', '2026-02-12', '2026-02-13', '2026-02-16', '2026-02-17', '2026-02-18', '2026-02-19', '2026-02-20',
+              '2026-02-27', '2026-04-03', '2026-04-06', '2026-05-01', '2026-06-19', '2026-09-25', '2026-09-28', '2026-10-09',
+              '2026-10-23', '2026-10-26', '2026-12-25'}  # 與 daily_screen/market_calendar_guard.py 相同
 MAIN_MODEL = ROOT / 'v5/backtest/main_model.json'  # 中期獲利模型（本機 pro_lab.py：目標 40 日後漲 ≥10%，前推挑出獲利最高的出場）
 LONG_MODEL = ROOT / 'v5/backtest/long_model.json'  # 長期獲利模型（目標 120 日後漲 ≥20%）
 PRO_YEARS = {'MAIN2': '2020 +65%、2021 +39%、2022 -24%、2023 +53%、2024 +32%、2025 +21%、2026 +24%',
@@ -745,6 +751,40 @@ def bw_features(F, raw, rev_st, asof_d, breadth, min_bars=252):
     return x, val20
 
 
+def val_pct_rank(vals, ascending=True):
+    """同 pandas rank(pct=True, method='average')：None 不排名。"""
+    items = sorted((v, k) for k, v in vals.items() if v is not None)
+    out, n, i = {}, len(items), 0
+    while i < n:
+        j = i
+        while j + 1 < n and items[j + 1][0] == items[i][0]:
+            j += 1
+        r = (i + j) / 2 + 1
+        for t in range(i, j + 1):
+            out[items[t][1]] = (r if ascending else n + 1 - r) / n
+        i = j + 1
+    return out
+
+
+def median(xs):
+    xs = sorted(xs)
+    n = len(xs)
+    return None if not n else (xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2)
+
+
+def val_signal_day(asof, rows):
+    """月底選股日：下一個交易日（略過週末與休市日）已是下個月；若上個月沒有記錄（例如休市或排程失敗），月初 7 天內補做。"""
+    d = date.fromisoformat(asof)
+    n = d + timedelta(days=1)
+    while n.weekday() >= 5 or n.isoformat() in VAL_CLOSED:
+        n += timedelta(days=1)
+    if n.month != d.month:
+        return True
+    prev = (d.replace(day=1) - timedelta(days=1)).strftime('%Y-%m')
+    have = {r['date'][:7] for r in rows if r.get('strategy') == 'VAL'}
+    return d.day <= 7 and bool(have) and prev not in have and d.strftime('%Y-%m') not in have
+
+
 def bw_score(model, x):
     z = model['W'][0] + sum(w * (v - m) / s for w, v, m, s in zip(model['W'][1:], x, model['Mu'], model['Sd']))
     return 1 / (1 + math.exp(-max(-30, min(30, z))))
@@ -1265,6 +1305,83 @@ def main(argv=None):
     except Exception as e:
         log.append(f'飆股雷達未產生：{type(e).__name__}: {str(e)[:120]}')
 
+    # 💎估值選股：同產業相對估值（本益比、淨值比、殖利率、PEG）→ 便宜度；排除虧損／本益比失真／52週低檔／昂貴；
+    # 營收轉強＋多頭趨勢兩條件都符合才列入。前推驗證（val_wf2.py，2019–2026 每月底，用當時公布的估值）：120 日超額 +6.1 個百分點、8 年皆正。
+    val_rows, val_all = [], {}
+    try:
+        YD_ = load_yield()
+        if YD_ and (asof_d - date.fromisoformat(YD_['Date'])).days <= 7 and combo:
+            prev_ym = (asof_d.replace(day=1) - timedelta(days=1)).strftime('%Y%m')
+            U = {}
+            for c, v in elig.items():
+                vy = YD_['Rows'].get(c)
+                ind_ = IND.get(c)
+                if not vy or not ind_:
+                    continue
+                y, pe, pb = vy
+                ys = [(rev.get(c) or {}).get(ym_add(prev_ym, -k), (None, None))[1] for k in range(12)]
+                ys = [x for x in ys if x is not None]
+                g12 = max(-50.0, min(100.0, median(ys))) if len(ys) >= 9 else None
+                U[c] = {'y': y, 'pe': pe, 'pb': pb, 'ind': ind_, 'g12': g12, 'v': v}
+            byind = {}
+            for c, u in U.items():
+                if u['pe']:
+                    byind.setdefault(u['ind'], []).append(u)
+            med_ = {k: (median([u['pe'] for u in L_]), median([u['pb'] for u in L_ if u['pb']])) for k, L_ in byind.items()}
+            for c, u in U.items():
+                mpe, mpb = med_.get(u['ind'], (None, None))
+                u['mpe'], u['mpb'] = mpe, mpb
+                u['pe_rel'] = u['pe'] / mpe if u['pe'] and mpe else None
+                u['pb_rel'] = u['pb'] / mpb if u['pb'] and mpb else None
+                u['peg'] = u['pe'] / u['g12'] if u['pe'] and u['g12'] is not None and u['g12'] > 5 else None
+            rks = [val_pct_rank({c: u['pe_rel'] for c, u in U.items()}, False), val_pct_rank({c: u['pb_rel'] for c, u in U.items()}, False),
+                   val_pct_rank({c: u['y'] for c, u in U.items()}, True), val_pct_rank({c: u['peg'] for c, u in U.items()}, False)]
+            for c, u in U.items():
+                ps = [r[c] for r in rks if c in r]
+                cheap = sum(ps) / len(ps) * 100 if ps else None
+                F = feat[c]
+                close = per[c][-1][4]
+                low52 = F['C'][-1] < 0.75 * max(F['C'][-252:])
+                cyc = bool(u['pe'] and (u['pe'] < 6 or (u['pe_rel'] is not None and u['pe_rel'] < 0.35)))
+                lab = '虧損' if not u['pe'] else '本益比失真' if cyc else '便宜' if cheap is not None and cheap >= 70 else '昂貴' if cheap is not None and cheap <= 30 else '合理'
+                rv_, tr_ = u['v']['REV'], u['v']['TR']
+                excl = [x for x, b in (('虧損（無本益比）', not u['pe']), ('本益比低得不正常（景氣高峰／一次性獲利）', cyc), ('股價在 52 週低檔（跌深接刀）', low52)) if b]
+                if excl:
+                    vd, code_ = '排除：' + '、'.join(excl), 'X'
+                elif lab == '昂貴':
+                    vd, code_ = '偏貴，不追', 'E'
+                elif rv_ and tr_:
+                    vd, code_ = '符合：月底選股名單', 'A'
+                elif rv_ or tr_:
+                    vd, code_ = '差一個條件：缺' + ('多頭趨勢' if rv_ else '營收轉強'), 'B'
+                else:
+                    vd, code_ = '價格可以但沒動能（價值陷阱風險）', 'C'
+                fair = None
+                if u['pe'] and u['mpe']:
+                    fpe = close / u['pe'] * u['mpe']
+                    fpb = close / u['pb'] * u['mpb'] if u['pb'] and u['mpb'] else fpe
+                    fair = round(min(close * 1.8, max(close * 0.5, 0.7 * fpe + 0.3 * fpb)), 2)
+                ch_ = chip.get(c) or {}
+                chips = [k for k, b in (('法人5日買超', (ch_.get('Inst3_5') or 0) > 0), ('千張大戶增加', (ch_.get('Big1000Chg') or 0) > 0),
+                                        ('融資減少', (ch_.get('MarginChg') or 0) < 0)) if b]
+                rr = lambda x, n=1: round(x, n) if x is not None else None
+                val_all[c] = {'Fair': fair, 'Cheap': rr(cheap, 0), 'PE': rr(u['pe']), 'MPE': rr(u['mpe']), 'PB': rr(u['pb'], 2), 'MPB': rr(u['mpb'], 2),
+                              'Yld': rr(u['y'], 2), 'G12': rr(u['g12']), 'Lab': lab, 'V': code_, 'Verdict': vd, 'Rev': bool(rv_), 'Tr': bool(tr_),
+                              'Low52': bool(low52), 'Chips': chips}
+                if code_ == 'A':
+                    val_rows.append({'Code': c, 'Name': names[c][0], 'Ind': u['ind'], 'Close': close, 'Fair': fair,
+                                     'Up': round((fair / close - 1) * 100) if fair else None, 'Cheap': rr(cheap, 0), 'Lab': lab,
+                                     'PE': rr(u['pe']), 'MPE': rr(u['mpe']), 'PB': rr(u['pb'], 2), 'MPB': rr(u['mpb'], 2), 'Yld': rr(u['y'], 2),
+                                     'G12': rr(u['g12']), 'Chips': chips, 'Val20': round(u['v']['val20'] / 1e8, 2),
+                                     'ExitRef': round(close * (1 - VAL_TRAIL), 2)})
+            val_rows.sort(key=lambda x: (-(x['Cheap'] or 0), x['Code']))
+            for i, x in enumerate(val_rows, 1):
+                x['Rank'] = i
+        elif YD_:
+            log.append(f'殖利率／本益比資料過舊（{YD_["Date"]}），估值選股未產生')
+    except Exception as e:
+        log.append(f'估值選股未產生：{type(e).__name__}: {str(e)[:120]}')
+
     # 漲停隔日沖觀察（理論值）：今日「盤中攻漲停」（收漲停、開盤未漲停），20 日均成交值 >= 5,000 萬，依今日成交值排序。
     # limitup_test.py（2019–2026）：收盤買→隔日開盤賣 每筆平均 +2.2%（未扣成本）、扣成本後勝率 69%；但收漲停多半買單排隊，實際成交率未知。
     luon_list = []
@@ -1430,8 +1547,14 @@ def main(argv=None):
         rd = reff(latest_ym)
         window = {'RevYM': latest_ym, 'From': rd.isoformat(), 'To': (rd + timedelta(days=7)).isoformat(), 'Active': 0 <= (asof_d - rd).days <= 7}
     pk = {g['Key']: g['List'][:10] for g in (picks or {}).get('Groups', [])}
+    val_sig = False
+    try:
+        old_rows = list(csv.DictReader(PAPER.open(encoding='utf-8'))) if PAPER.exists() else []
+        val_sig = bool(val_rows) and val_signal_day(asof, old_rows)
+    except Exception as e:
+        log.append(f'估值選股日判斷失敗：{type(e).__name__}')
     paper_rows = paper_record(asof, {**({'MAIN2': pro['MAIN2'][1][:pro['MAIN2'][0]['Best']['TopK']]} if 'MAIN2' in pro else {'MAIN': main_list[:MAIN_RECORD]}),
-                                    **({'LONG2': pro['LONG2'][1][:pro['LONG2'][0]['Best']['TopK']]} if 'LONG2' in pro else {'LONG': long_list[:MAIN_RECORD]}), 'LUON': luon_list[:LUON_RECORD], 'BW': bw_list[:BW_TOP], 'TOP': (combo['Top'][:20] if combo else []), 'S1': s1, 'S2': s2, 'STEADY': pk.get('STEADY', []), 'AGGR': pk.get('AGGR', [])}) if not a.asof else []
+                                    **({'LONG2': pro['LONG2'][1][:pro['LONG2'][0]['Best']['TopK']]} if 'LONG2' in pro else {'LONG': long_list[:MAIN_RECORD]}), 'LUON': luon_list[:LUON_RECORD], 'BW': bw_list[:BW_TOP], **({'VAL': val_rows} if val_sig else {}), 'TOP': (combo['Top'][:20] if combo else []), 'S1': s1, 'S2': s2, 'STEADY': pk.get('STEADY', []), 'AGGR': pk.get('AGGR', [])}) if not a.asof else []
     paper = paper_eval(paper_rows, days, feat, per)
     def pro_out(key, term, paper_rows):
         """中期／長期獲利模型：依模型 Best 設定（前K名、持股數、出場）做紙上追蹤與明日可買。"""
@@ -1524,6 +1647,32 @@ def main(argv=None):
                               '勝率約 4 成、靠少數大漲股獲利；約 6 成股票持有期間曾先跌 15%。成本 0.485%＋滑價 0.3%。回測不保證未來。'}
     except Exception as e:
         log.append(f'飆股雷達追蹤未產生：{type(e).__name__}: {str(e)[:120]}')
+    val = None
+    try:
+        if val_all:
+            if not paper_rows and PAPER.exists():
+                with PAPER.open(encoding='utf-8') as fh:
+                    paper_rows = list(csv.DictReader(fh))
+            pv = paper_main(paper_rows, days, feat, per, val_rows if val_sig else [], 'VAL', VAL_MAXH, VAL_MAXPOS, None, VAL_TRAIL, 0)
+            paper['VAL'] = {k: v for k, v in pv.items() if k not in ('Holdings', 'Buy', 'Free')}
+            cnt = {}
+            for x in val_all.values():
+                cnt[x['V']] = cnt.get(x['V'], 0) + 1
+            val = {'Name': '估值選股', 'SignalDay': val_sig, 'Count': len(val_rows), 'Top': val_rows[:40], 'Buy': pv['Buy'], 'Free': pv['Free'],
+                   'Holdings': pv['Holdings'], 'MaxPos': VAL_MAXPOS, 'Trail': int(VAL_TRAIL * 100), 'H': VAL_MAXH, 'Stats': cnt, 'All': val_all,
+                   'Badge': '前推年化約 33%・最大回撤約 -19%（含滑價）',
+                   'Rules': ['估值：每檔和同產業比本益比、股價淨值比，加上殖利率、本益比÷營收成長（PEG），四項排名平均成「便宜度」0～100：≥70 便宜、≤30 昂貴、其餘合理',
+                             '排除：虧損股、本益比低得不正常（<6 倍或低於同業 35%，多半是景氣高峰或一次性獲利）、股價低於 52 週高點 75%（跌深接刀）、昂貴股',
+                             '條件：營收轉強（近 3 月年增率上升＋營收創 12 月新高）＋多頭趨勢（收盤 > 20 日線 > 60 日線），兩個都要符合',
+                             f'選股：每月最後一個交易日收盤後，符合者依便宜度排序，補滿空位；持股最多 {VAL_MAXPOS} 檔、每檔約 7% 資金',
+                             f'出場：收盤從持有期間最高收盤回落 {int(VAL_TRAIL*100)}% → 隔日開盤賣；否則最多持有 {VAL_MAXH} 個交易日',
+                             '籌碼（法人買超、千張大戶增加、融資減少）只列參考：沒有歷史資料，未驗證'],
+                   'Backtest': '前推驗證（val_hist.py 下載 2018–2026 每月底證交所／櫃買中心公布的本益比、淨值比、殖利率；val_wf.py、val_wf2.py；門檻事先固定、成本 0.485%＋滑價 0.3%）：'
+                               '符合名單 120 日後平均贏全市場 6.1 個百分點，2019–2026 每年都贏；帳戶 2020–2026 年化 33.4%、最大回撤 -19.0%，2021–2026 年化 32.6%，2022 年 -5%（大盤 -8%）。'
+                               '重點：估值本身不會讓股票漲（只看便宜的股票平均沒有贏），報酬主要來自「營收轉強＋多頭趨勢」；估值的作用是避開昂貴與接刀子，讓回撤從 -28% 降到 -19%。'
+                               '「股價在 52 週低檔」的股票即使有兩條件，之後平均也輸大盤。產業分類用目前分類；合理價為同業倍數換算的參考值，未單獨驗證。回測不保證未來。'}
+    except Exception as e:
+        log.append(f'估值選股追蹤未產生：{type(e).__name__}: {str(e)[:120]}')
     luon = None
     try:
         if not paper_rows and PAPER.exists():
@@ -1563,6 +1712,7 @@ def main(argv=None):
         'Sectors': sectors,
         'Picks': picks,
         'Main': main,
+        'Val': val,
         'Long': long_,
         'Luon': luon,
         'BW': bw,
