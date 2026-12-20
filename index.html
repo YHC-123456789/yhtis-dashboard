@@ -643,6 +643,7 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
 #dash-subnav::-webkit-scrollbar{display:none}
 #dash-subnav button{all:unset;cursor:pointer;white-space:nowrap;padding:8px 14px;border-radius:999px;background:#fff;border:1px solid #dde6f0;font-size:14px;color:#334}
 #dash-subnav button.on{background:#172338;color:#fff;border-color:#172338;font-weight:700}
+#dash-subnav{flex-wrap:wrap;overflow:visible}#dash-subnav .xb{display:none}#dash-subnav.open .xb{display:block}#dash-subnav button#dash-more-btn{color:#556}#dash-subnav button#dash-more-btn.on{background:#e8eef7;color:#172338;border-color:#172338}
 #dash-subnav button small{display:block;font-size:11px;line-height:1.2;font-weight:600;color:#1d6b3a;margin-top:1px}
 #dash-subnav button[data-k=luon] small{color:#b42318}
 #dash-subnav button.on small{color:#c9f2d6}
@@ -718,9 +719,9 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
 <script id="YHTIS_SUBNAV_V1">
 (function(){'use strict';
  // 排序：今日總覽第一、自選第二，其後依前推檢驗年化（lab_test.py 2020–2026，含滑價 0.3%）；未做前推的放後面；第 4 欄為標示
- const SECS=[['ov','📋今日總覽','ov-card','先看這裡'],['watch','⭐自選','watch-card',''],['bw','🚀飆股雷達','bw-card','前推44%・波動大'],['picks','🛡️穩健組','picks-card','前推36%'],['val','💎估值選股','val-card','前推33%・回撤最小'],['main','⏱️中期 40日','main-card','前推28%'],['long','📅長期 120日','long-card','前推26%'],['track','持股・成績','track-card','紙上追蹤'],['combo','多因子','combo-card','前推12%・參考'],['luon','短期隔日沖','luon-card','虧損・只觀察'],['more','更多資料','more-fold',''],['all','全部','','']];
+ const SECS=[['ov','📋今日總覽','ov-card','先看這裡'],['watch','⭐自選','watch-card',''],['bw','🚀飆股雷達','bw-card','前推44%・波動大'],['picks','🛡️穩健組','picks-card','前推36%'],['val','💎估值選股','val-card','前推33%・回撤最小'],['main','⏱️中期 40日','main-card','前推28%'],['long','📅長期 120日','long-card','前推26%'],['track','📈成績','track-card','紙上追蹤'],['combo','多因子','combo-card','前推12%・參考'],['luon','短期隔日沖','luon-card','虧損・只觀察'],['more','更多資料','more-fold',''],['all','全部','','']];
  const MORE=['timing-card','intel-card','fold-sector','fold-news','today-card','fold-v5','fold-rank','fold-market'];
- const KEY='yhtis.subnav.v2';let cur='ov';try{cur=localStorage.getItem(KEY)||'ov'}catch(e){}if(!SECS.some(x=>x[0]===cur))cur='ov';
+ const MAIN=['ov','watch','bw','picks','val','track'];const KEY='yhtis.subnav.v2';let cur='ov';try{cur=localStorage.getItem(KEY)||'ov'}catch(e){}if(!SECS.some(x=>x[0]===cur))cur='ov';
  function moreFold(d){let f=document.getElementById('more-fold');if(!f){f=document.createElement('section');f.className='fold';f.id='more-fold';
    f.innerHTML='<button class="fold-head" type="button" aria-expanded="false"><span class="arrow">▸</span><span>更多資料（參考用）</span><span class="hint">進場時機細節、綜合判讀、產業、消息、V5、市場總覽</span></button><div class="fold-body" id="more-body"></div>';
    f.firstChild.addEventListener('click',()=>{const o=!f.classList.contains('open');f.classList.toggle('open',o);f.firstChild.setAttribute('aria-expanded',o)});d.appendChild(f);}return f;}
@@ -732,13 +733,15 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
   SECS.filter(x=>x[2]).forEach(([k,,id])=>{const el=document.getElementById(id);if(el)el.setAttribute('data-sec',k===cur?'sel':'x')});
   if(cur==='all')d.removeAttribute('data-only');else{d.setAttribute('data-only','1');const el=document.getElementById((SECS.find(x=>x[0]===cur)||[])[2]);
    if(el&&el.classList.contains('fold')&&!el.classList.contains('open')){el.classList.add('open');const h=el.querySelector('.fold-head');if(h)h.setAttribute('aria-expanded','true');}}
-  document.querySelectorAll('#dash-subnav button').forEach(b=>b.classList.toggle('on',b.dataset.k===cur));
+  document.querySelectorAll('#dash-subnav button[data-k]').forEach(b=>b.classList.toggle('on',b.dataset.k===cur));
+  const mbt=document.getElementById('dash-more-btn');if(mbt)mbt.classList.toggle('on',!MAIN.includes(cur));
   const tb=document.querySelector('#dash-subnav button[data-k="timing"]'),tc=document.getElementById('timing-card');
   if(tb&&tc){const panic=/恐慌區/.test(tc.querySelector('.badge')?tc.querySelector('.badge').textContent:'');tb.textContent=panic?'🔥 進場時機':'進場時機';}}
  function init(){const d=document.getElementById('dashboard');if(!d||document.getElementById('dash-subnav'))return;
   const nav=document.createElement('nav');nav.id='dash-subnav';nav.setAttribute('aria-label','Dashboard 區塊');
-  nav.innerHTML=SECS.map(([k,t,,n])=>'<button type="button" data-k="'+k+'">'+t+(n?'<small>'+n+'</small>':'')+'</button>').join('');d.prepend(nav);
-  nav.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cur=b.dataset.k;try{localStorage.setItem(KEY,cur)}catch(e){}apply();
+  nav.innerHTML=SECS.filter(x=>MAIN.includes(x[0])).concat(SECS.filter(x=>!MAIN.includes(x[0]))).map(([k,t,,n])=>{const x=!MAIN.includes(k);return '<button type="button" data-k="'+k+'"'+(x?' class="xb"':'')+'>'+t+(x&&n?'<small>'+n+'</small>':'')+'</button>'}).join('');
+  const mb=document.createElement('button');mb.type='button';mb.id='dash-more-btn';mb.textContent='其他 ▾';nav.insertBefore(mb,nav.querySelector('.xb'));d.prepend(nav);
+  nav.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='dash-more-btn'){nav.classList.toggle('open');b.textContent=nav.classList.contains('open')?'收起 ▴':'其他 ▾';return;}cur=b.dataset.k;try{localStorage.setItem(KEY,cur)}catch(e){}apply();
    const top=d.getBoundingClientRect().top+window.scrollY-70;if(window.scrollY>top)window.scrollTo({top,behavior:'smooth'});
    b.scrollIntoView({block:'nearest',inline:'center'});});
   apply();let busy=false;new MutationObserver(()=>{if(busy)return;busy=true;apply();busy=false;}).observe(d,{childList:true,subtree:true});}
