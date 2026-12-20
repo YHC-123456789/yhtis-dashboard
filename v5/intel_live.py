@@ -51,6 +51,7 @@ STOP = 0.08
 RISK = 0.01
 MIN_VAL20 = 5e7
 MIN_BARS = 252
+DARK_TOP, DARK_MAXPOS, DARK_STOP, DARK_MAXH = 10, 5, 0.10, 40  # 暗黑放空（dark_lab.py 前推：規則 R1、持 5、+10% 回補、40 日）
 MAXH = 120
 DT_STATS = ROOT / 'v5/backtest/dt_stats.json'
 MAIN_CELLS = ROOT / 'v5/backtest/main_cells.json'
@@ -1647,6 +1648,41 @@ def main(argv=None):
                               '勝率約 4 成、靠少數大漲股獲利；約 6 成股票持有期間曾先跌 15%。成本 0.485%＋滑價 0.3%。回測不保證未來。'}
     except Exception as e:
         log.append(f'飆股雷達追蹤未產生：{type(e).__name__}: {str(e)[:120]}')
+    dark = None
+    try:
+        drows = []
+        for c, F in feat.items():
+            if F['dates'][-1] != asof or len(F['C']) < MIN_BARS or c not in names:
+                continue
+            C = F['C']
+            val20 = sum(F['VAL'][-20:]) / 20
+            if val20 < MIN_VAL20 or len(C) < 121:
+                continue
+            ma20, ma60 = sum(C[-20:]) / 20, sum(C[-60:]) / 60
+            rv = rev_now.get(c)
+            lo252 = min(C[-252:])
+            if not (C[-1] < ma20 < ma60) or (rv and rv['REV']) or C[-1] > lo252 * 1.05:
+                continue
+            close = per[c][-1][4] if per and c in per else round(C[-1], 2)
+            drows.append({'Code': c, 'Name': names[c][0], 'Ind': IND.get(c, ''), 'Close': close, 'R20': round((C[-1] / C[-21] - 1) * 100, 1),
+                          'R60': round((C[-1] / C[-61] - 1) * 100, 1), 'Low252': round((C[-1] / lo252 - 1) * 100, 1),
+                          'Yoy': (round(rv['Yoy'], 1) if rv and rv.get('Yoy') is not None else None),
+                          'CoverRef': round(close * (1 + DARK_STOP), 2), 'Val20': round(val20 / 1e8, 2)})
+        drows.sort(key=lambda x: (x['R20'], x['Code']))
+        for i, x in enumerate(drows, 1):
+            x['Rank'] = i
+        dark = {'Name': '暗黑放空', 'Count': len(drows), 'Top': drows[:DARK_TOP], 'MaxPos': DARK_MAXPOS, 'Stop': int(DARK_STOP * 100), 'H': DARK_MAXH,
+                'Badge': '避險用・單獨做年化約 1%・搭配多頭 80／20 回撤 -24%→-15%',
+                'Rules': ['條件：空頭排列（收盤 < 20 日線 < 60 日線）＋營收沒有轉強＋收盤在 52 週最低價 5% 以內；20 日均成交值 ≥ 5,000 萬',
+                          f'選股：符合者依 20 日跌幅排序（跌最多的在前），列前 {DARK_TOP} 名；放空最多 {DARK_MAXPOS} 檔、每檔約 20% 的放空資金',
+                          '進場：訊號隔日開盤放空（開盤跌停空不到就跳過）；需要信用帳戶、該股可融券',
+                          f'回補：盤中漲到放空價 +{int(DARK_STOP*100)}% 就回補（軋空停損，跳空用開盤價）；否則最多 {DARK_MAXH} 個交易日回補；股東會、除權息前會被強制回補',
+                          '用法：搭配多頭整套（飆股＋穩健＋估值）用，放空資金占總資金 20%～30%；單獨做幾乎不賺'],
+                'Backtest': '前推驗證（dark_lab.py，2020–2026，成本含融券手續費＋滑價約 0.87%）：單獨放空帳戶年化約 1%、最大回撤約 -36%（128 組設定只有 2 組為正）。'
+                            '搭配多頭整套：只做多 42.2%／-23.9%（2022 年 -14%）；多 80／空 20 為 34.8%／-14.6%（2022 年 -7.5%）；多 70／空 30 為 30.8%／-11.9%（2022 年 -4.3%）。'
+                            '放空設定是從 128 組中挑最好的，數字偏樂觀。機率模型（預測崩跌）會挑到波動大、反而常大漲的股票，已淘汰。回測不保證未來。'}
+    except Exception as e:
+        log.append(f'暗黑放空未產生：{type(e).__name__}: {str(e)[:120]}')
     val = None
     try:
         if val_all:
@@ -1713,6 +1749,7 @@ def main(argv=None):
         'Picks': picks,
         'Main': main,
         'Val': val,
+        'Dark': dark,
         'Long': long_,
         'Luon': luon,
         'BW': bw,

@@ -449,6 +449,17 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
    +buy+top+'<div class="intel-h3">目前持有（紙上追蹤）'+(P.Entered?' <span class="badge">已進場 '+P.Entered+' 筆・平均 '+sp(P.AvgRet)+'</span>':'')+'</div>'+hold
    +'<details class="more"><summary>判斷邏輯與前推驗證</summary><div><ol style="margin:6px 0 6px 18px;padding:0">'+M.Rules.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ol><p class="source">'+esc(M.Backtest)+'</p></div></details>';
   c.querySelectorAll('tr[data-code]').forEach(tr=>tr.addEventListener('click',()=>{if(typeof chooseStock==='function')chooseStock(tr.dataset.code)}));}
+ function darkRender(){let c=$('dark-card');const anchor=$('luon-card')||$('combo-card');if(!c&&anchor){c=document.createElement('div');c.className='card';c.id='dark-card';c.style.marginBottom='14px';anchor.before(c);}
+  if(!c)return;const M=I&&I.Dark;if(!M){c.innerHTML='<h2 style="margin:0">🌑 暗黑放空</h2><p class="minor">今日未產生。</p>';return;}
+  const pv=v=>v==null?'—':v;
+  const top=M.Top.length?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>#</th><th>股票</th><th>收盤</th><th>20日</th><th class="hide-m">60日</th><th class="hide-m">距52週低</th><th class="hide-m">營收年增</th><th>回補價<br><small>（漲'+M.Stop+'%軋空停損）</small></th></tr></thead><tbody>'
+   +M.Top.map(x=>'<tr data-code="'+esc(x.Code)+'" style="cursor:pointer"><td>'+x.Rank+'</td><td><b>'+esc(x.Code)+' '+esc(x.Name)+'</b><br><small class="minor">'+esc(x.Ind||'')+'</small></td><td>'+x.Close+'</td><td>'+sp(x.R20)+'</td><td class="hide-m">'+sp(x.R60)+'</td><td class="hide-m">+'+x.Low252+'%</td><td class="hide-m">'+(x.Yoy==null?'—':sp(x.Yoy))+'</td><td style="color:#d92d20">'+x.CoverRef+'</td></tr>').join('')+'</tbody></table></div>'
+   :'<p class="minor">今天沒有符合「空頭排列＋營收沒轉強＋近 52 週低」的股票。</p>';
+  c.innerHTML='<div class="toolrow"><h2 style="margin:0">🌑 暗黑放空｜'+esc(I.AsOfDate)+' 收盤後</h2><span class="badge" style="background:#2b2f3a;color:#fff">'+esc(M.Badge)+'</span></div>'
+   +'<div class="warnbox" style="margin:8px 0"><b>避險用，不是單獨賺錢的策略：</b>單獨放空回測年化只有約 1%、回撤 -36%；它的用處是和多頭整套一起做，把最大回撤從 -24% 降到 -12～-15%（但也少賺約 7～11%）。放空需要信用帳戶、該股可融券；遇到漲停軋空可能來不及回補。</div>'
+   +'<p class="minor" style="margin:6px 0">今日符合 '+M.Count+' 檔，依 20 日跌幅排序；最多空 '+M.MaxPos+' 檔；隔日開盤放空；盤中漲 '+M.Stop+'% 就回補，否則最多 '+M.H+' 個交易日回補。放空資金占總資金 20%～30%。</p>'
+   +top+'<details class="more"><summary>判斷邏輯與前推驗證</summary><div><ol style="margin:6px 0 6px 18px;padding:0">'+M.Rules.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ol><p class="source">'+esc(M.Backtest)+'</p></div></details>';
+  c.querySelectorAll('tr[data-code]').forEach(tr=>tr.addEventListener('click',()=>{if(typeof chooseStock==='function')chooseStock(tr.dataset.code)}));}
  function luonRender(){let c=$('luon-card');const anchor=$('track-card')||$('combo-card');if(!c&&anchor){c=document.createElement('div');c.className='card';c.id='luon-card';c.style.marginBottom='14px';anchor.after(c);}
   if(!c)return;const L=I&&I.Luon;if(!L){c.innerHTML='<h2 style="margin:0">短期｜漲停隔日沖觀察</h2><p class="minor">今日未產生。</p>';return;}const E=L.Eval||{};
   const tb=L.Today.length?'<div class="intel-wrap"><table class="intel-tbl"><thead><tr><th>#</th><th>股票</th><th>收盤</th><th>開盤漲幅</th><th>今日成交值</th><th class="hide-m">營收轉強</th></tr></thead><tbody>'
@@ -555,7 +566,7 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
   const open=!!st.news;f.classList.toggle('open',open);f.firstChild.setAttribute('aria-expanded',open);
   f.firstChild.addEventListener('click',()=>{const o=!f.classList.contains('open');f.classList.toggle('open',o);f.firstChild.setAttribute('aria-expanded',o);try{const s=JSON.parse(localStorage.getItem('yhtis.fold.v1')||'{}');s.news=o;localStorage.setItem('yhtis.fold.v1',JSON.stringify(s))}catch(e){}});
   const get=u=>fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
-  Promise.all([get('./v5/intel_latest.json'),get('./daily_screen/latest.json')]).then(([x,ds])=>{I=x;window.YHTIS_INTEL=x;render(ds&&ds.AsOfDate);dtRender();comboRender();timingRender();picksRender();mainRender();sectorRender();trackRender();luonRender();bwRender();valRender();if(window.YHTIS_OV)window.YHTIS_OV();if(window.YHTIS_WATCH_CARD)window.YHTIS_WATCH_CARD();
+  Promise.all([get('./v5/intel_latest.json'),get('./daily_screen/latest.json')]).then(([x,ds])=>{I=x;window.YHTIS_INTEL=x;render(ds&&ds.AsOfDate);dtRender();comboRender();timingRender();picksRender();mainRender();sectorRender();trackRender();luonRender();bwRender();valRender();darkRender();if(window.YHTIS_OV)window.YHTIS_OV();if(window.YHTIS_WATCH_CARD)window.YHTIS_WATCH_CARD();
    if(typeof selected!=='undefined'&&selected)stockCard(selected);});
   const prev0=window.YHTIS_V5_FOR;if(!(prev0&&prev0.__intel)){window.YHTIS_V5_FOR=function(code){if(prev0)prev0.apply(this,arguments);stockCard(code)};window.YHTIS_V5_FOR.__intel=1;}
  }
@@ -673,6 +684,7 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
 #ov-multi table{width:100%}
 #ov-multi td,#ov-multi th{padding:8px 6px;font-size:14px;text-align:left;border-bottom:1px solid #eef2f6}
 #ov-multi .tag{display:inline-block;font-size:12px;padding:2px 7px;border-radius:6px;background:#eef3fb;color:#1f4fa8;margin:2px 4px 2px 0}
+#ov-card .ov-book{border:1px solid #c9d8ef;background:#f4f8ff;border-radius:14px;padding:12px 16px;margin:0 0 14px}#ov-card .ov-bh{font-weight:800;font-size:16px;margin-bottom:6px}#ov-card .ov-alloc{font-size:15px;margin:2px 0 6px}#ov-card .ov-book ol{margin:4px 0 6px 20px;padding:0;font-size:14px;line-height:1.7}
 #ov-card .ov-ref{font-size:13px;color:#778;margin-top:12px}
 @media (max-width:600px){#ov-grid{grid-template-columns:1fr}#ov-multi td:nth-child(3),#ov-multi th:nth-child(3){display:none}}
 </style>
@@ -706,20 +718,34 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
   const m=new Map();S.forEach(s=>{const seen=new Set();s.top.concat(s.buy).forEach(x=>{if(seen.has(x.c))return;seen.add(x.c);if(!m.has(x.c))m.set(x.c,{n:x.n,s:[]});m.get(x.c).s.push(s.t.replace(/^\S+\s/,''));});});
   const st=I.Stocks||{};const multi=[...m.entries()].filter(([,v])=>v.s.length>=2).sort((a,b)=>b[1].s.length-a[1].s.length);
   const mrow=multi.slice(0,15).map(([c,v])=>{const q=st[c]||{};return '<tr><td><button type="button" class="ov-names" style="all:unset;cursor:pointer;color:#1f4fa8;font-weight:700" data-c="'+e(c)+'">'+e(c+' '+v.n)+'</button></td><td><b>'+v.s.length+'</b> 個</td><td>'+(q.Close!=null?e(q.Close):'—')+'</td><td>'+v.s.map(x=>'<span class="tag">'+e(x)+'</span>').join('')+'</td></tr>';}).join('');
+  const AL=window.YHTIS_ALLOC;const W=AL&&AL.Weights;
+  const alloc=W?('🚀 飆股 <b>'+W.BW+'%</b>・🛡️ 穩健 <b>'+W.STEADY+'%</b>・💎 估值 <b>'+W.VAL+'%</b> <small class="minor">（依 '+e(AL.AsOf)+' 為止過去 60 日波動計算）</small>'):'<span class="minor">尚未計算（下次 Mac 每月重新訓練時產生）；暫時三個策略各 1/3。</span>';
+  const dk=I.Dark;const dkn=dk&&dk.Top?dk.Top.slice(0,5):[];
+  const darkTile='<div class="ov-t" style="background:#f6f7f9"><div class="ov-h"><strong>🌑 暗黑放空</strong><span class="ov-perf" style="color:#555">避險用・選用</span></div><div class="ov-st">今日符合 '+(dk?dk.Count:0)+' 檔</div><div class="ov-pp">空頭排列＋營收沒轉強＋近52週低・跌最多在前</div>'+
+   (dkn.length?'<div class="ov-names">'+dkn.map(x=>'<button type="button" data-c="'+e(x.Code)+'">'+e(x.Code+' '+x.Name)+'</button>').join('')+'</div>':'')+
+   '<div class="ov-pp">單獨做不賺；放空資金占 20～30% 可把回撤 -24%→-15%</div><button type="button" class="ov-go" data-k="dark">看完整 →</button></div>';
+  const book='<div class="ov-book"><div class="ov-bh">📘 作戰手冊：做多整套</div><div class="ov-alloc">本月資金：'+alloc+'</div><ol>'+
+   '<li><b>選股</b>：照三個策略的買進訊號做，不加主觀判斷。</li>'+
+   '<li><b>資金</b>：每月初依「波動反比」分配（波動小的多放），月中不動。</li>'+
+   '<li><b>出場</b>：照各策略規則（回落 20%、停損、持有到期），不提早、不凹單。</li>'+
+   '<li><b>不擇時</b>：不因大盤漲跌減碼（回測 13 種大盤濾網都比不控制差）。</li>'+
+   '<li><b>選用避險</b>：想少一點回撤，拿 20～30% 資金做 🌑暗黑放空。</li></ol>'+
+   '<div class="ov-pp">前推（2020–26，含成本滑價）：整套年化 42%、最大回撤 -24%；去掉 2020 年 32%。7 年只有 2022 年虧（-15%）。回測不保證未來。</div></div>';
   c.innerHTML='<div class="toolrow"><h2 style="margin:0">📋 今日總覽｜'+e(I.AsOfDate||'')+' 收盤後</h2><span class="badge verified">年化＝2020–26 前推驗證、含成本滑價</span></div>'+
    '<div class="ov-mk"><span>市場狀態 <b>'+e(M.State||T.Zone||'—')+'</b></span><span>站上 20 日線 <b>'+(T.AboveMA20Pct??M.AboveMA20Pct??'—')+'%</b></span><span>上漲 '+e(M.Up??'—')+'／下跌 '+e(M.Down??'—')+'</span><span>漲停 '+e(M.LimitUp??'—')+' 檔</span></div>'+
-   '<div id="ov-grid">'+tiles+'</div>'+
+   book+'<div id="ov-grid">'+tiles+darkTile+'</div>'+
    '<div id="ov-multi" style="margin-top:18px"><h3 style="font-size:16px;margin:0 0 4px">⭐ 同時被多個策略選中</h3><p class="minor" style="margin:0 0 6px">各策略名單互相重疊的股票，可優先觀察（未另做回測）。</p>'+
    (mrow?'<div class="table-wrap"><table><thead><tr><th>股票</th><th>策略數</th><th>收盤</th><th>哪些策略</th></tr></thead><tbody>'+mrow+'</tbody></table></div>':'<p class="minor">今天沒有重疊的股票。</p>')+'</div>'+
-   '<div class="ov-ref">參考用、不建議照做：多因子（前推僅 12%）、短期隔日沖（虧損）。點股票名稱看個股分析。</div>';
+   '<div class="ov-ref">參考用、不建議照做：多因子（前推僅 12%）、短期隔日沖（虧損）、5 日極短線（144 組全虧，未上線）。點股票名稱看個股分析。</div>';
   c.onclick=ev=>{const b=ev.target.closest('[data-c]');if(b&&typeof chooseStock==='function'){chooseStock(b.dataset.c);return;}const g=ev.target.closest('.ov-go');if(g)go(g.dataset.k);};}
  window.YHTIS_OV=render;
+ try{fetch('./v5/backtest/alloc.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.Weights){window.YHTIS_ALLOC=j;render();}}).catch(()=>{});}catch(e){}
 })();
 </script>
 <script id="YHTIS_SUBNAV_V1">
 (function(){'use strict';
  // 排序：今日總覽第一、自選第二，其後依前推檢驗年化（lab_test.py 2020–2026，含滑價 0.3%）；未做前推的放後面；第 4 欄為標示
- const SECS=[['ov','📋今日總覽','ov-card','先看這裡'],['watch','⭐自選','watch-card',''],['bw','🚀飆股雷達','bw-card','前推44%・波動大'],['picks','🛡️穩健組','picks-card','前推36%'],['val','💎估值選股','val-card','前推33%・回撤最小'],['main','⏱️中期 40日','main-card','前推28%'],['long','📅長期 120日','long-card','前推26%'],['track','📈成績','track-card','紙上追蹤'],['combo','多因子','combo-card','前推12%・參考'],['luon','短期隔日沖','luon-card','虧損・只觀察'],['more','更多資料','more-fold',''],['all','全部','','']];
+ const SECS=[['ov','📋今日總覽','ov-card','先看這裡'],['watch','⭐自選','watch-card',''],['bw','🚀飆股雷達','bw-card','前推44%・波動大'],['picks','🛡️穩健組','picks-card','前推36%'],['val','💎估值選股','val-card','前推33%・回撤最小'],['main','⏱️中期 40日','main-card','前推28%'],['long','📅長期 120日','long-card','前推26%'],['track','📈成績','track-card','紙上追蹤'],['dark','🌑暗黑放空','dark-card','避險用'],['combo','多因子','combo-card','前推12%・參考'],['luon','短期隔日沖','luon-card','虧損・只觀察'],['more','更多資料','more-fold',''],['all','全部','','']];
  const MORE=['timing-card','intel-card','fold-sector','fold-news','today-card','fold-v5','fold-rank','fold-market'];
  const MAIN=['ov','watch','bw','picks','val','track'];const KEY='yhtis.subnav.v2';let cur='ov';try{cur=localStorage.getItem(KEY)||'ov'}catch(e){}if(!SECS.some(x=>x[0]===cur))cur='ov';
  function moreFold(d){let f=document.getElementById('more-fold');if(!f){f=document.createElement('section');f.className='fold';f.id='more-fold';
