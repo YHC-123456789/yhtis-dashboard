@@ -737,10 +737,10 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
    const w=n=>n==null?'—':Math.round(n).toLocaleString('zh-TW')+' 元';
    const row=(t,r)=>r?'<tr><td>'+t+'</td><td>'+e(r.Name)+'</td><td>'+f(r.Full[0])+'／'+f(r.Full[1])+'</td><td>'+f(r.Test[0])+'／'+f(r.Test[1])+'</td><td>'+w(r.W5)+'</td></tr>':'';
    const sname=B.Short==='R1'?'空頭排列＋營收不佳＋近52週低':'大漲後跌破20日線';
-   const rx='<div class="rx">① <b>做多 '+(+B.L).toFixed(1)+' 倍</b>：三個策略照本月資金比例'+(B.L>1?'，超過 1 倍的部分用<b>融資</b>':'')+(B.Gate&&B.L>1?'；<b>只在大盤多頭（站上 60 日線且 60 日線上揚）時開槓桿</b>，其餘時間 1 倍':'')+'。<br>'+
+   const rx='<div class="rx">① <b>做多 '+(+B.L).toFixed(1)+' 倍</b>：三個策略照本月資金比例'+((B.Borrow??(B.L-1))>0?'，自有資金不夠的部分（做多＋融券保證金）用<b>融資</b>':'')+(B.Gate&&B.L>1?'；<b>只在大盤多頭（站上 60 日線且 60 日線上揚）時開槓桿</b>，其餘時間 1 倍':'')+'。<br>'+
     (B.S>0?'② <b>放空 '+Math.round(B.S*100)+'%</b>：🌑暗黑放空（'+e(sname)+'）名單，融券。<br>':'② 不放空。<br>')+
     '③ 每月初調回比例，月中不動；個股進出照各策略規則。<br>'+
-    '5 萬元配置：做多 <b>'+w(50000*B.L)+'</b>'+(B.L>1?'（融資借 '+w(50000*(B.L-1))+'）':'')+(B.S>0?'、放空 <b>'+w(50000*B.S)+'</b>':'')+'，約占用自有資金 '+e(B.Need)+'%。</div>';
+    '5 萬元配置：做多 <b>'+w(50000*B.L)+'</b>'+((B.Borrow??(B.L-1))>0?'（融資借 '+w(50000*(B.Borrow??(B.L-1)))+'）':'')+(B.S>0?'、放空 <b>'+w(50000*B.S)+'</b>':'')+'，約占用自有資金 '+e(B.Need)+'%。</div>';
    brutal='<div class="ov-brutal"><h3>🔥 暴力美學獲利組合 <span class="badge '+(BR.Verified?'verified':'')+'" style="font-size:12px">'+(BR.Verified?'2024–26 檢驗通過':'⚠ 檢驗期未勝過只做多，僅供參考')+'</span></h3>'+rx+
     '<div class="table-wrap"><table><thead><tr><th></th><th>組合</th><th>2020–26 年化／回撤</th><th>2024–26 檢驗</th><th>5 萬元（2020 初→）</th></tr></thead><tbody>'+
     row('🔥 暴力',B)+row('🛡 穩健版',Sd)+row('對照',Bs)+'</tbody></table></div>'+
