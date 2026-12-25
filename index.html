@@ -684,6 +684,7 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
 #ov-multi table{width:100%}
 #ov-multi td,#ov-multi th{padding:8px 6px;font-size:14px;text-align:left;border-bottom:1px solid #eef2f6}
 #ov-multi .tag{display:inline-block;font-size:12px;padding:2px 7px;border-radius:6px;background:#eef3fb;color:#1f4fa8;margin:2px 4px 2px 0}
+#ov-card .ov-buy{border:2px solid #1f4fa8;border-radius:14px;padding:12px 16px;margin:0 0 14px;background:#fff}#ov-card .ov-buy h3{margin:10px 0 6px;font-size:18px}#ov-card .ov-buy h3:first-child{margin-top:0}#ov-card .ov-buy table{width:100%;border-collapse:collapse;font-size:15px}#ov-card .ov-buy td,#ov-card .ov-buy th{padding:7px 6px;border-bottom:1px solid #e4e9f2;text-align:left}#ov-card .ov-buy .strong h3{color:#d92d20}#ov-card .ov-buy .good h3{color:#b54708}#ov-card .ov-buy button.nm{all:unset;cursor:pointer;color:#1f4fa8;font-weight:800}#ov-card details.ov-more{margin-top:10px}#ov-card details.ov-more>summary{cursor:pointer;font-weight:700;font-size:15px;padding:10px 12px;background:#f2f4f7;border-radius:10px;list-style:none}#ov-card details.ov-more[open]>summary{margin-bottom:12px}
 #ov-card .ov-brutal{border:2px solid #f04438;background:linear-gradient(135deg,#fff4f2,#fffaf5);border-radius:14px;padding:12px 16px;margin:0 0 14px}#ov-card .ov-brutal h3{margin:0 0 6px;font-size:17px;color:#b42318}#ov-card .ov-brutal table{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0}#ov-card .ov-brutal td,#ov-card .ov-brutal th{padding:4px 6px;border-bottom:1px solid #f3d0cb;text-align:left}#ov-card .ov-brutal .rx{font-size:15px;line-height:1.7;margin:4px 0}#ov-card .ov-brutal .wn{font-size:13px;color:#7a2e0e;margin-top:6px;line-height:1.6}
 #ov-card .ov-book{border:1px solid #c9d8ef;background:#f4f8ff;border-radius:14px;padding:12px 16px;margin:0 0 14px}#ov-card .ov-bh{font-weight:800;font-size:16px;margin-bottom:6px}#ov-card .ov-alloc{font-size:15px;margin:2px 0 6px}#ov-card .ov-book ol{margin:4px 0 6px 20px;padding:0;font-size:14px;line-height:1.7}
 #ov-card .ov-ref{font-size:13px;color:#778;margin-top:12px}
@@ -737,20 +738,34 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
    const w=n=>n==null?'—':Math.round(n).toLocaleString('zh-TW')+' 元';
    const row=(t,r)=>r?'<tr><td>'+t+'</td><td>'+e(r.Name)+'</td><td>'+f(r.Full[0])+'／'+f(r.Full[1])+'</td><td>'+f(r.Test[0])+'／'+f(r.Test[1])+'</td><td>'+w(r.W5)+'</td></tr>':'';
    const sname=B.Short==='R1'?'空頭排列＋營收不佳＋近52週低':'大漲後跌破20日線';
-   const rx='<div class="rx">① <b>做多 '+(+B.L).toFixed(1)+' 倍</b>：三個策略照本月資金比例'+((B.Borrow??(B.L-1))>0?'，自有資金不夠的部分（做多＋融券保證金）用<b>融資</b>':'')+(B.Gate&&B.L>1?'；<b>只在大盤多頭（站上 60 日線且 60 日線上揚）時開槓桿</b>，其餘時間 1 倍':'')+'。<br>'+
+   const rx='<div class="rx">① <b>做多 '+Math.round(B.L*100)+'%</b>：三個策略照本月資金比例'+((B.Borrow??(B.L-1))>0?'，自有資金不夠的部分（做多＋融券保證金）用<b>融資</b>':'，<b>不用融資</b>')+(B.Gate?(B.L>1?'；<b>只在大盤多頭（站上 60 日線且 60 日線上揚）時開槓桿</b>，其餘時間 1 倍':'；<b>大盤多頭月份（站上 60 日線且 60 日線上揚）全部做多、不放空</b>，其他月份照這個比例'):'')+'。<br>'+
     (B.S>0?'② <b>放空 '+Math.round(B.S*100)+'%</b>：🌑暗黑放空（'+e(sname)+'）名單，融券。<br>':'② 不放空。<br>')+
     '③ 每月初調回比例，月中不動；個股進出照各策略規則。<br>'+
     '5 萬元配置：做多 <b>'+w(50000*B.L)+'</b>'+((B.Borrow??(B.L-1))>0?'（融資借 '+w(50000*(B.Borrow??(B.L-1)))+'）':'')+(B.S>0?'、放空 <b>'+w(50000*B.S)+'</b>':'')+'，約占用自有資金 '+e(B.Need)+'%。</div>';
    brutal='<div class="ov-brutal"><h3>🔥 暴力美學獲利組合 <span class="badge '+(BR.Verified?'verified':'')+'" style="font-size:12px">'+(BR.Verified?'2024–26 檢驗通過':'⚠ 檢驗期未勝過只做多，僅供參考')+'</span></h3>'+rx+
     '<div class="table-wrap"><table><thead><tr><th></th><th>組合</th><th>2020–26 年化／回撤</th><th>2024–26 檢驗</th><th>5 萬元（2020 初→）</th></tr></thead><tbody>'+
     row('🔥 暴力',B)+row('🛡 穩健版',Sd)+row('對照',Bs)+'</tbody></table></div>'+
-    '<div class="wn">⚠ 槓桿同時放大獲利與回撤；回測若高估（飆股 2020 年 +350%），槓桿會放大高估。融資需信用戶（開戶滿 3 個月等條件），整戶維持率低於 130% 會被追繳。'+e(BR.Method||'')+'（資料至 '+e(BR.AsOf||'')+'）。回測不保證未來。</div></div>';}
+    '<div class="wn">⚠ '+((B.Borrow??(B.L-1))>0?'槓桿同時放大獲利與回撤；融資需信用戶，整戶維持率低於 130% 會被追繳。':'不用融資。')+(B.S>0?'放空用融券需信用戶（開戶滿 3 個月等條件）、須整張，部分股票不能融券、股東會前可能強制回補。':'')+'回測若高估（飆股 2020 年 +350%），實際報酬可能較低。'+e(BR.Method||'')+'（資料至 '+e(BR.AsOf||'')+'）。回測不保證未來。</div></div>';}
+  // 今日買進：只看三大策略（飆股、穩健、估值）的買進訊號
+  const core=S.filter(x=>['bw','picks','val'].includes(x.k));const bmap=new Map();
+  core.forEach(x=>x.buy.forEach(b=>{if(!bmap.has(b.c))bmap.set(b.c,{n:b.n,by:[],k:[]});const o=bmap.get(b.c);o.by.push(x.t.replace(/^\S+\s/,''));o.k.push(x.k);}));
+  const inAny=(c,skip)=>S.filter(x=>!skip.includes(x.k)&&x.top.concat(x.buy).some(y=>y.c===c)).map(x=>x.t.replace(/^\S+\s/,''));
+  const strong=[],good=[];
+  bmap.forEach((o,c)=>{const also=inAny(c,o.k);const r={c,n:o.n,by:o.by,also,stop:o.k.includes('picks')?0.92:0.80};(o.by.length>=2||also.length>=1?strong:good).push(r);});
+  const brow=r=>{const q=st[r.c]||{};const cl=q.Close!=null?+q.Close:null;
+   return '<tr><td><button type="button" class="nm" data-c="'+e(r.c)+'">'+e(r.c+' '+r.n)+'</button><div class="minor" style="font-size:12px">'+e(r.by.concat(r.also).join('・'))+'</div></td>'+
+    '<td>明天開盤買<br><span class="minor">參考收盤 '+(cl!=null?e(cl):'—')+'</span></td><td><b>'+(cl!=null?(cl*r.stop).toFixed(2):'—')+'</b><br><span class="minor">'+(r.stop===0.92?'跌 8% 停損':'回落 20% 出場')+'</span></td></tr>';};
+  const btab=(arr)=>'<div class="table-wrap"><table><thead><tr><th>股票</th><th>買進</th><th>停損／出場</th></tr></thead><tbody>'+arr.map(brow).join('')+'</tbody></table></div>';
+  const buyBox=(!strong.length&&!good.length)?'<div class="ov-buy"><h3 style="margin:0 0 4px">✅ 今天沒有新的買進訊號</h3><p style="margin:0">手上持股照規則續抱，不用動作。</p><p class="minor" style="margin:6px 0 0;font-size:12px">有訊號時這裡會列出「🔴 強烈建議買入」與「🟡 值得買入」，附買進與停損價（只看 🚀飆股、🛡️穩健、💎估值三大策略）。</p></div>':'<div class="ov-buy">'+
+   '<div class="strong"><h3>🔴 強烈建議買入（'+strong.length+'）</h3>'+(strong.length?btab(strong):'<p class="minor" style="margin:0">今天沒有。</p>')+'<p class="minor" style="margin:4px 0 0;font-size:12px">今天有買進訊號，而且同時被其他策略選中。</p></div>'+
+   '<div class="good"><h3>🟡 值得買入（'+good.length+'）</h3>'+(good.length?btab(good):'<p class="minor" style="margin:0">今天沒有。</p>')+'<p class="minor" style="margin:4px 0 0;font-size:12px">單一策略今天的買進訊號。</p></div>'+
+   '<p class="minor" style="margin:8px 0 0;font-size:12px">只列三大策略（🚀飆股、🛡️穩健、💎估值）。停損價以今天收盤估算，實際以買進價計算。回測不保證未來。</p></div>';
   c.innerHTML='<div class="toolrow"><h2 style="margin:0">📋 今日總覽｜'+e(I.AsOfDate||'')+' 收盤後</h2><span class="badge verified">年化＝2020–26 前推驗證、含成本滑價</span></div>'+
    '<div class="ov-mk"><span>市場狀態 <b>'+e(M.State||T.Zone||'—')+'</b></span><span>站上 20 日線 <b>'+(T.AboveMA20Pct??M.AboveMA20Pct??'—')+'%</b></span><span>上漲 '+e(M.Up??'—')+'／下跌 '+e(M.Down??'—')+'</span><span>漲停 '+e(M.LimitUp??'—')+' 檔</span></div>'+
-   brutal+book+'<div id="ov-grid">'+tiles+darkTile+'</div>'+
+   buyBox+'<details class="ov-more"><summary>📂 展開：各策略詳情、資金配置、暴力美學組合、多策略重疊</summary>'+brutal+book+'<div id="ov-grid">'+tiles+darkTile+'</div>'+
    '<div id="ov-multi" style="margin-top:18px"><h3 style="font-size:16px;margin:0 0 4px">⭐ 同時被多個策略選中</h3><p class="minor" style="margin:0 0 6px">各策略名單互相重疊的股票，可優先觀察（未另做回測）。</p>'+
    (mrow?'<div class="table-wrap"><table><thead><tr><th>股票</th><th>策略數</th><th>收盤</th><th>哪些策略</th></tr></thead><tbody>'+mrow+'</tbody></table></div>':'<p class="minor">今天沒有重疊的股票。</p>')+'</div>'+
-   '<div class="ov-ref">參考用、不建議照做：多因子（前推僅 12%）、短期隔日沖（虧損）、5 日極短線（144 組全虧，未上線）。點股票名稱看個股分析。</div>';
+   '<div class="ov-ref">參考用、不建議照做：多因子（前推僅 12%）、短期隔日沖（虧損）、5 日極短線（144 組全虧，未上線）。點股票名稱看個股分析。</div></details>';
   c.onclick=ev=>{const b=ev.target.closest('[data-c]');if(b&&typeof chooseStock==='function'){chooseStock(b.dataset.c);return;}const g=ev.target.closest('.ov-go');if(g)go(g.dataset.k);};}
  window.YHTIS_OV=render;
  try{fetch('./v5/backtest/alloc.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.Weights){window.YHTIS_ALLOC=j;render();}}).catch(()=>{});}catch(e){}
