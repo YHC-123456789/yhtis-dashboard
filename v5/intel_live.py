@@ -691,7 +691,7 @@ def paper_main(rows, days, feat, per, today_list, strat='MAIN', maxh=MAIN_MAXH, 
     staying = [t for t in held if not t['Alert'] or t['Alert'] == ['接近停損']]
     nxt = len(days)
     recent = {c for c, g in last_buy.items() if nxt - g < gap}
-    holding_codes = {t['Code'] for t in staying}
+    holding_codes = {t['Code'] for t in held}
     free = max(0, maxpos - len(staying))
     buy = [x for x in today_list if x['Code'] not in holding_codes and x['Code'] not in recent][:free]
     ent = trades
