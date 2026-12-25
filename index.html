@@ -770,9 +770,22 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
     '<td><b style="color:#d92d20">+'+(+t.Ret).toFixed(1)+'%</b><div class="minor" style="font-size:12px">'+e(t.EntryPx??'—')+'→'+e(t.Last??'—')+'</div></td><td>'+e(t.StopPx??'—')+'<div class="minor" style="font-size:12px">跌破就賣</div></td></tr>').join('')+'</tbody></table></div>'
     :'<p class="minor" style="margin:0">目前沒有獲利 10% 以上的持股。</p>')+
    '<p class="minor" style="margin:6px 0 0;font-size:12px">依網站紙上追蹤（照訊號隔天開盤買進）計算，續抱到出場價或持有期滿。</p></div>';
+  // 合理價還有 10% 以上空間（估值選股的合理價；只列通過或接近通過估值條件的股票）
+  const VA=(I.Val&&I.Val.All)||{};const ups=[];const NM={};(function walk(o,d){if(!o||typeof o!=='object'||d>6)return;if(Array.isArray(o)){o.forEach(x=>walk(x,d+1));return;}if(o.Code&&o.Name&&!NM[o.Code])NM[o.Code]=o.Name;for(const k in o)if(k!=='Stocks'&&k!=='All')walk(o[k],d+1);})(I,0);
+  Object.keys(VA).forEach(c=>{const v=VA[c],q=st[c]||{};const cl=q.Close!=null?+q.Close:null;if(!(v.V==='A'||v.V==='B')||!v.Fair||!cl)return;const u=(v.Fair/cl-1)*100;if(u>=10)ups.push({c,n:NM[c]||'',v,cl,u});});
+  setTimeout(()=>{const els=[...document.querySelectorAll('#ov-card [data-nmc]')].filter(x=>!x.textContent);if(!els.length)return;
+   (window.YHTIS_NMP=window.YHTIS_NMP||fetch('./stock_query/search_index_v2.json').then(r=>r.json()).then(j=>{const m={};(j.rows||[]).forEach(r=>m[r.code]=r.name);return m;}).catch(()=>({})))
+   .then(m=>els.forEach(x=>{x.textContent=m[x.dataset.nmc]||'';}));},0);
+  ups.sort((x,y)=>(x.v.V===y.v.V?y.u-x.u:(x.v.V==='A'?-1:1)));
+  const upBox='<div class="ov-buy" style="border-color:#7a5af8"><h3 style="margin:0 0 6px;color:#5925dc">🎯 合理價還有 10% 以上空間（'+ups.length+'）</h3>'+
+   (ups.length?'<div class="table-wrap"><table><thead><tr><th>股票</th><th>空間</th></tr></thead><tbody>'+ups.slice(0,15).map(x=>
+    '<tr><td><button type="button" class="nm" data-c="'+e(x.c)+'">'+e(x.c)+' <span data-nmc="'+e(x.c)+'">'+e(x.n)+'</span></button><div class="minor" style="font-size:12px">'+(x.v.V==='A'?'✅ 符合估值選股全部條件':'🟡 '+e(x.v.Verdict))+'</div></td>'+
+    '<td><b style="color:#d92d20">+'+x.u.toFixed(0)+'%</b><div class="minor" style="font-size:12px">'+e(x.cl)+'→'+e(x.v.Fair)+'</div></td></tr>').join('')+'</tbody></table></div>'
+    :'<p class="minor" style="margin:0">目前沒有。</p>')+
+   '<p class="minor" style="margin:6px 0 0;font-size:12px">合理價＝同產業本益比、淨值比推估，只是參考，不保證會漲到。只列 ✅ 通過或 🟡 接近通過估值條件（營收轉強、多頭趨勢、排除本益比失真）的股票；真正買進以上方買進名單為準。</p></div>';
   c.innerHTML='<div class="toolrow"><h2 style="margin:0">📋 今日總覽｜'+e(I.AsOfDate||'')+' 收盤後</h2><span class="badge verified">年化＝2020–26 前推驗證、含成本滑價</span></div>'+
    '<div class="ov-mk"><span>市場狀態 <b>'+e(M.State||T.Zone||'—')+'</b></span><span>站上 20 日線 <b>'+(T.AboveMA20Pct??M.AboveMA20Pct??'—')+'%</b></span><span>上漲 '+e(M.Up??'—')+'／下跌 '+e(M.Down??'—')+'</span><span>漲停 '+e(M.LimitUp??'—')+' 檔</span></div>'+
-   buyBox+winBox+'<details class="ov-more"><summary>📂 展開：各策略詳情、資金配置、暴力美學組合、多策略重疊</summary>'+brutal+book+'<div id="ov-grid">'+tiles+darkTile+'</div>'+
+   buyBox+winBox+upBox+'<details class="ov-more"><summary>📂 展開：各策略詳情、資金配置、暴力美學組合、多策略重疊</summary>'+brutal+book+'<div id="ov-grid">'+tiles+darkTile+'</div>'+
    '<div id="ov-multi" style="margin-top:18px"><h3 style="font-size:16px;margin:0 0 4px">⭐ 同時被多個策略選中</h3><p class="minor" style="margin:0 0 6px">各策略名單互相重疊的股票，可優先觀察（未另做回測）。</p>'+
    (mrow?'<div class="table-wrap"><table><thead><tr><th>股票</th><th>策略數</th><th>收盤</th><th>哪些策略</th></tr></thead><tbody>'+mrow+'</tbody></table></div>':'<p class="minor">今天沒有重疊的股票。</p>')+'</div>'+
    '<div class="ov-ref">參考用、不建議照做：多因子（前推僅 12%）、短期隔日沖（虧損）、5 日極短線（144 組全虧，未上線）。點股票名稱看個股分析。</div></details>';
