@@ -760,9 +760,19 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
    '<div class="strong"><h3>🔴 強烈建議買入（'+strong.length+'）</h3>'+(strong.length?btab(strong):'<p class="minor" style="margin:0">今天沒有。</p>')+'<p class="minor" style="margin:4px 0 0;font-size:12px">今天有買進訊號，而且同時被其他策略選中。</p></div>'+
    '<div class="good"><h3>🟡 值得買入（'+good.length+'）</h3>'+(good.length?btab(good):'<p class="minor" style="margin:0">今天沒有。</p>')+'<p class="minor" style="margin:4px 0 0;font-size:12px">單一策略今天的買進訊號。</p></div>'+
    '<p class="minor" style="margin:8px 0 0;font-size:12px">只列三大策略（🚀飆股、🛡️穩健、💎估值）。停損價以今天收盤估算，實際以買進價計算。回測不保證未來。</p></div>';
+  // 持有中獲利 ≥10%（三大策略的紙上追蹤）
+  const PN={BW:'飆股雷達',STEADY:'穩健組',VAL:'估值選股'};const wins=[];
+  Object.keys(PN).forEach(k=>(((I.Paper||{})[k]||{}).Trades||[]).forEach(t=>{if(t.Status==='持有中'&&t.Ret!=null&&t.Ret>=10)wins.push(Object.assign({by:PN[k]},t));}));
+  wins.sort((a,b)=>b.Ret-a.Ret);
+  const winBox='<div class="ov-buy" style="border-color:#039855"><h3 style="margin:0 0 6px;color:#027a48">📈 持有中獲利 10% 以上（'+wins.length+'）</h3>'+
+   (wins.length?'<div class="table-wrap"><table><thead><tr><th>股票</th><th>獲利</th><th>出場價</th></tr></thead><tbody>'+wins.map(t=>
+    '<tr><td><button type="button" class="nm" data-c="'+e(t.Code)+'">'+e(t.Code+' '+t.Name)+'</button><div class="minor" style="font-size:12px">'+e(t.by)+'・'+e(t.Entry)+' 買進</div></td>'+
+    '<td><b style="color:#d92d20">+'+(+t.Ret).toFixed(1)+'%</b><div class="minor" style="font-size:12px">'+e(t.EntryPx??'—')+'→'+e(t.Last??'—')+'</div></td><td>'+e(t.StopPx??'—')+'<div class="minor" style="font-size:12px">跌破就賣</div></td></tr>').join('')+'</tbody></table></div>'
+    :'<p class="minor" style="margin:0">目前沒有獲利 10% 以上的持股。</p>')+
+   '<p class="minor" style="margin:6px 0 0;font-size:12px">依網站紙上追蹤（照訊號隔天開盤買進）計算，續抱到出場價或持有期滿。</p></div>';
   c.innerHTML='<div class="toolrow"><h2 style="margin:0">📋 今日總覽｜'+e(I.AsOfDate||'')+' 收盤後</h2><span class="badge verified">年化＝2020–26 前推驗證、含成本滑價</span></div>'+
    '<div class="ov-mk"><span>市場狀態 <b>'+e(M.State||T.Zone||'—')+'</b></span><span>站上 20 日線 <b>'+(T.AboveMA20Pct??M.AboveMA20Pct??'—')+'%</b></span><span>上漲 '+e(M.Up??'—')+'／下跌 '+e(M.Down??'—')+'</span><span>漲停 '+e(M.LimitUp??'—')+' 檔</span></div>'+
-   buyBox+'<details class="ov-more"><summary>📂 展開：各策略詳情、資金配置、暴力美學組合、多策略重疊</summary>'+brutal+book+'<div id="ov-grid">'+tiles+darkTile+'</div>'+
+   buyBox+winBox+'<details class="ov-more"><summary>📂 展開：各策略詳情、資金配置、暴力美學組合、多策略重疊</summary>'+brutal+book+'<div id="ov-grid">'+tiles+darkTile+'</div>'+
    '<div id="ov-multi" style="margin-top:18px"><h3 style="font-size:16px;margin:0 0 4px">⭐ 同時被多個策略選中</h3><p class="minor" style="margin:0 0 6px">各策略名單互相重疊的股票，可優先觀察（未另做回測）。</p>'+
    (mrow?'<div class="table-wrap"><table><thead><tr><th>股票</th><th>策略數</th><th>收盤</th><th>哪些策略</th></tr></thead><tbody>'+mrow+'</tbody></table></div>':'<p class="minor">今天沒有重疊的股票。</p>')+'</div>'+
    '<div class="ov-ref">參考用、不建議照做：多因子（前推僅 12%）、短期隔日沖（虧損）、5 日極短線（144 組全虧，未上線）。點股票名稱看個股分析。</div></details>';
