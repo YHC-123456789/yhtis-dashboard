@@ -53,6 +53,9 @@ def verify(root=ROOT):
     dt = json.loads((root / 'v5/daytrade_watch.json').read_text(encoding='utf-8'))
     if dt['AsOfDate'] != rep['AsOfDate'] or dt['Count'] != len(dt['Stocks']):
         fail('當沖觀察名單日期或筆數不一致')
+    cw = json.loads((root / 'v5/crash_lu_watch.json').read_text(encoding='utf-8'))
+    if cw['AsOfDate'] != rep['AsOfDate'] or cw['Count'] != len(cw['Signals']) or sum(1 for x in cw['Active'] if 'Exit' not in x) > 10:
+        fail('大跌後漲停提醒日期、筆數或持股數異常')
     sc = json.loads((root / 'v5/scores_latest.json').read_text(encoding='utf-8'))
     if sc['AsOfDate'] != rep['AsOfDate'] or sc['Status'] != rep['Status']:
         fail('全市場分數檔與 V5 不一致')

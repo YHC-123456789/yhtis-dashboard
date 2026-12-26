@@ -485,6 +485,89 @@ def daytrade_watch(days, day_rows, universe, eod):
             'Note': '盤後觀察名單，不是盤中訊號；當沖績效未回測。下單前請確認處置股、注意股與最新新聞。', 'Count': len(out), 'Stocks': out}
 
 
+CRASH_OUT = ROOT / 'v5/crash_lu_watch.json'
+CRASH_DEV, CRASH_STOP, CRASH_TRAIL, CRASH_MAXH, CRASH_MIN_VALUE20 = -0.20, 0.90, 0.80, 40, 3e7
+
+
+def crash_lu_watch(days, day_rows, universe, eod):
+    """大跌後漲停提醒（選配）：收盤價低於 20 日線 20% 以上、當天收漲停 → 隔天開盤買（開盤漲停放棄）；
+    停損 10%、從買進後最高收盤回落 20%、最長 40 個交易日；最多 10 檔。價格以參考價做除權息還原（今天價格為基準）。
+    回測（2020–26 真實資料，含成本）：單獨 2020–23 年化 17.8%／回撤 -13.2%，2024–26 21.3%／-23.4%。"""
+    look = days[-(CRASH_MAXH + 45):]
+    ser = defaultdict(list)
+    for d in look:
+        for r in day_rows[d]:
+            if r['code'] in universe:
+                ser[r['code']].append(r)
+    sigs, active = [], []
+    for c, b in ser.items():
+        if len(b) < 22 or b[-1]['date'] != days[-1]:
+            continue
+        try:
+            n = len(b)
+            cl = [float(x['close']) for x in b]
+            op = [f(x['open']) for x in b]
+            ref = [f(x['ref_price']) or (cl[i - 1] if i else cl[0]) for i, x in enumerate(b)]
+            fac = [1.0] * n
+            for i in range(n - 2, -1, -1):
+                g = ref[i + 1] / cl[i] if cl[i] else 1.0
+                fac[i] = fac[i + 1] * (g if 0.5 < g < 1.0001 else 1.0)
+            ac = [cl[i] * fac[i] for i in range(n)]
+            ao = [(op[i] or 0) * fac[i] for i in range(n)]
+            val = [float(x['close']) * float(x['volume']) for x in b]
+        except (TypeError, ValueError, ZeroDivisionError):
+            continue
+        for s in range(20, n):
+            if not ref[s] or cl[s] / ref[s] - 1 < 0.095:
+                continue
+            ma20 = statistics.mean(ac[s - 19:s + 1])
+            dev = ac[s] / ma20 - 1
+            if dev >= CRASH_DEV or statistics.mean(val[max(0, s - 19):s + 1]) < CRASH_MIN_VALUE20:
+                continue
+            base = {'Code': c, 'Name': eod[c]['Name'], 'Market': eod[c]['Market'], 'Signal': b[s]['date'], 'DevPct': round(dev * 100, 1)}
+            if s == n - 1:
+                sigs.append(dict(base, Close=cl[s], SkipAbove=round(cl[s] * 1.095, 2)))
+                continue
+            e = s + 1
+            if not op[e] or (ref[e] and op[e] / ref[e] - 1 >= 0.095):
+                continue
+            ent, pk, out = ao[e], ac[e], None
+            for t in range(e, n):
+                pk = max(pk, ac[t])
+                if t - e >= CRASH_MAXH:
+                    out = ('持有期滿', b[t]['date'])
+                    break
+                if ac[t] <= ent * CRASH_STOP or ac[t] <= pk * CRASH_TRAIL:
+                    out = ('停損' if ac[t] <= ent * CRASH_STOP else '回落出場', b[t]['date'])
+                    break
+            held = n - 1 - e
+            row = dict(base, Entry=b[e]['date'], EntryPx=round(ent, 2), Last=cl[-1], Ret=round((ac[-1] / ent - 1) * 100, 1), Held=held,
+                       StopPx=round(max(ent * CRASH_STOP, pk * CRASH_TRAIL), 2), DaysLeft=max(0, CRASH_MAXH - held))
+            if out is not None:
+                row['Exit'], row['ExitDate'] = out
+            active.append(row)
+    # 同時最多 10 檔：依訊號日、跌最深優先排入；出場隔天才空出位置
+    nxt = {d: days[i + 1] for i, d in enumerate(days[:-1])}
+    book, keep = [], []
+    for r in sorted(active, key=lambda x: (x['Entry'], x['DevPct'])):
+        book = [x for x in book if not x.get('ExitDate') or nxt.get(x['ExitDate'], '9999') > r['Entry']]
+        if len(book) < 10:
+            book.append(r)
+            keep.append(r)
+    active = [r for r in keep if not r.get('ExitDate') or r['ExitDate'] == days[-1]]
+    for r in active:
+        r.pop('ExitDate', None)
+    open_n = sum(1 for r in active if 'Exit' not in r)
+    sigs.sort(key=lambda x: x['DevPct'])
+    for i, r in enumerate(sigs):
+        r['Slot'] = i < max(0, 10 - open_n)
+    active.sort(key=lambda x: x['Entry'])
+    return {'AsOfDate': days[-1], 'Count': len(sigs), 'Signals': sigs, 'Active': active, 'Open': open_n,
+            'Rule': '收盤低於 20 日線 20% 以上且收漲停、20 日平均成交值 ≥ 3,000 萬 → 隔天開盤買（開盤就漲停放棄）；停損 10%、從最高收盤回落 20% 或持有 40 個交易日出場；同時最多 10 檔，訊號多時先買跌最深的',
+            'Backtest': {'Alone': [[17.8, -13.2], [21.3, -23.4]], 'Site': [40.2, -24.0], 'Mix70_30': [34.5, -17.7]},
+            'Note': '選配：降低回撤但也降低報酬（網站 70%＋本策略 30%：全期 34.5%／-17.7%，網站單獨 40.2%／-24.0%）。訊號集中在大跌後，平時常常沒有。'}
+
+
 # ---------- 主程式 ----------
 
 def main(argv=None):
@@ -516,6 +599,14 @@ def main(argv=None):
     if not new_days and not repair_days and OUT_JSON.is_file():
         prev = json.loads(OUT_JSON.read_text(encoding='utf-8'))
         if prev.get('AsOfDate') == target and prev.get('Data', {}).get('RollingRange', [None, None])[1] == roll_last:
+            cw = json.loads(CRASH_OUT.read_text(encoding='utf-8')) if CRASH_OUT.is_file() else {}
+            if cw.get('AsOfDate') != target:  # 只補產生大跌後漲停提醒，其他檔案不動
+                dr = {d: read_day(ROLL / f'{d}.csv.gz') for d in roll_days}
+                ev = {r['Code']: r for r in hist[target] if STOCK.fullmatch(r['Code'])}
+                tmp = CRASH_OUT.with_name(CRASH_OUT.name + '.new')
+                tmp.write_bytes((json.dumps(crash_lu_watch(roll_days, dr, set(ev), ev), ensure_ascii=False, indent=1) + '\n').encode('utf-8'))
+                tmp.replace(CRASH_OUT)
+                print(f'CRASH_LU_WATCH 補產生 {target}', flush=True)
             print(f'NO_NEW_SESSION: V5 已是 {target}，不重寫檔案', flush=True)
             return 0
 
@@ -594,6 +685,7 @@ def main(argv=None):
     writes[SCORES_OUT] = (json.dumps(scores_payload(rep, vetted, ok), ensure_ascii=False, separators=(',', ':')) + '\n').encode('utf-8')
     writes[ROLL_INDEX] = (json.dumps({'Days': days, 'Last': days[-1]}) + '\n').encode('utf-8')
     writes[DAYTRADE_OUT] = (json.dumps(daytrade_watch(days, day_rows, universe, eod), ensure_ascii=False, indent=1) + '\n').encode('utf-8')
+    writes[CRASH_OUT] = (json.dumps(crash_lu_watch(days, day_rows, universe, eod), ensure_ascii=False, indent=1) + '\n').encode('utf-8')
     if target in fetched:  # 只在取得新的官方交易日時更新首頁行情檔
         writes[EOD_OUT] = (json.dumps(eod_payload(target, list(fetched[target].values())), ensure_ascii=False, indent=1) + '\n').encode('utf-8')
     for p, content in writes.items():
