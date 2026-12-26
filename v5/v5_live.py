@@ -507,11 +507,11 @@ def crash_lu_watch(days, day_rows, universe, eod):
             n = len(b)
             cl = [float(x['close']) for x in b]
             op = [f(x['open']) for x in b]
-            ref = [f(x['ref_price']) or (cl[i - 1] if i else cl[0]) for i, x in enumerate(b)]
+            ref = [f(x['ref_price']) or (cl[i - 1] if i else cl[0]) for i, x in enumerate(b)]  # 參考價：除權息、減資、分割都還原
             fac = [1.0] * n
             for i in range(n - 2, -1, -1):
                 g = ref[i + 1] / cl[i] if cl[i] else 1.0
-                fac[i] = fac[i + 1] * (g if 0.5 < g < 1.0001 else 1.0)
+                fac[i] = fac[i + 1] * (g if 0.01 < g < 100 else 1.0)
             ac = [cl[i] * fac[i] for i in range(n)]
             ao = [(op[i] or 0) * fac[i] for i in range(n)]
             val = [float(x['close']) * float(x['volume']) for x in b]
@@ -618,12 +618,12 @@ def sector_watch(days, day_rows, universe, eod):
             continue
         try:
             cl = [float(x['close']) for x in b]
-            ref = [f(x['ref_price']) or (cl[i - 1] if i else cl[0]) for i, x in enumerate(b)]
+            ref = [f(x['ref_price']) or (cl[i - 1] if i else cl[0]) for i, x in enumerate(b)]  # 參考價：除權息、減資、分割都還原
             n = len(b)
             fac = [1.0] * n
             for i in range(n - 2, -1, -1):
                 g = ref[i + 1] / cl[i] if cl[i] else 1.0
-                fac[i] = fac[i + 1] * (g if 0.5 < g < 1.0001 else 1.0)
+                fac[i] = fac[i + 1] * (g if 0.01 < g < 100 else 1.0)
             ac = [cl[i] * fac[i] for i in range(n)]
             val = statistics.mean(float(x['close']) * float(x['volume']) for x in b[-20:])
         except (TypeError, ValueError, ZeroDivisionError):
