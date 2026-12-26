@@ -568,6 +568,123 @@ def crash_lu_watch(days, day_rows, universe, eod):
             'Note': '選配：降低回撤但也降低報酬（網站 70%＋本策略 30%：全期 34.5%／-17.7%，網站單獨 40.2%／-24.0%）。訊號集中在大跌後，平時常常沒有。'}
 
 
+SECTOR_OUT = ROOT / 'v5/sector_watch.json'
+REV_DIR = ROOT / 'v5_history/revenue'
+AI_CHAIN = [
+    ('先進製程（晶圓代工）', ['2330']), ('AI／ASIC 晶片設計', ['3443', '3661', '2454', '3035']),
+    ('先進封裝設備', ['3131', '3583', '6187', '6640', '2467', '2404', '6196']), ('封裝測試', ['3711', '2449', '6239']),
+    ('測試介面（探針卡／測試座）', ['6223', '6515', '6510']), ('載板／高階 PCB／銅箔基板', ['3037', '8046', '3189', '2383', '6274', '2368']),
+    ('矽光子／CPO', ['3363', '3081', '4979', '3163', '6442']), ('散熱（液冷）', ['3017', '3324', '3653']),
+    ('材料／耗材／載具', ['8028', '1560', '3680']), ('AI 伺服器／電源', ['2382', '3231', '6669', '2317', '2308'])]
+
+
+def _revenue_state():
+    """產業對照與營收轉強（近 3 月年增平均比 3 個月前高，且最新月營收創 12 個月新高）。"""
+    ind, hist = {}, defaultdict(dict)
+    for p in sorted(REV_DIR.glob('*.csv.gz')):
+        with gzip.open(p, 'rt', encoding='utf-8', newline='') as fh:
+            for r in csv.DictReader(fh):
+                c = r.get('code', '')
+                if r.get('industry'):
+                    ind[c] = r['industry']
+                try:
+                    hist[c][r['ym']] = (float(r['rev']), float(r['yoy']))
+                except (KeyError, TypeError, ValueError):
+                    pass
+    strong = {}
+    for c, h in hist.items():
+        ms = sorted(h)
+        if len(ms) < 12:
+            continue
+        yo = [h[m][1] for m in ms]
+        rv = [h[m][0] for m in ms]
+        if len(yo) >= 6:
+            strong[c] = (statistics.mean(yo[-3:]) > statistics.mean(yo[-6:-3])) and rv[-1] >= max(rv[-12:])
+    return ind, strong
+
+
+def sector_watch(days, day_rows, universe, eod):
+    """產業強弱排名（同 sector_lab.py 綜合分：20／60／120 日漲幅中位數、營收轉強、站上 20 日線、近 60 日新高比例的產業間百分位平均）
+    ＋AI 晶片供應鏈各環節現況。回測（2020–26 真實資料）：每月最強 3 產業下月平均多賺 +0.7%／+0.6%（2020–23／2024–26），最弱 3 產業 -0.9%／-1.6%。"""
+    ind, strong = _revenue_state()
+    ser = defaultdict(list)
+    for d in days:
+        for r in day_rows[d]:
+            if r['code'] in universe:
+                ser[r['code']].append(r)
+    feat = {}
+    for c, b in ser.items():
+        if len(b) < 141 or b[-1]['date'] != days[-1]:
+            continue
+        try:
+            cl = [float(x['close']) for x in b]
+            ref = [f(x['ref_price']) or (cl[i - 1] if i else cl[0]) for i, x in enumerate(b)]
+            n = len(b)
+            fac = [1.0] * n
+            for i in range(n - 2, -1, -1):
+                g = ref[i + 1] / cl[i] if cl[i] else 1.0
+                fac[i] = fac[i + 1] * (g if 0.5 < g < 1.0001 else 1.0)
+            ac = [cl[i] * fac[i] for i in range(n)]
+            val = statistics.mean(float(x['close']) * float(x['volume']) for x in b[-20:])
+        except (TypeError, ValueError, ZeroDivisionError):
+            continue
+
+        def at(k):  # k 個交易日前的狀態
+            j = n - 1 - k
+            return {'r20': ac[j] / ac[j - 20] - 1, 'r60': ac[j] / ac[j - 60] - 1, 'r120': ac[j] / ac[j - 120] - 1,
+                    'ma20': ac[j] > statistics.mean(ac[j - 19:j + 1]), 'hi60': ac[j] >= 0.98 * max(ac[j - 59:j + 1])}
+        feat[c] = {'now': at(0), 'prev': at(20), 'val': val, 'close': cl[-1], 'hi252': ac[-1] / max(ac[-252:]) - 1}
+
+    def rank_inds(which):
+        grp = defaultdict(list)
+        for c, v in feat.items():
+            if v['val'] >= 3e7 and c in ind:
+                grp[ind[c]].append((v[which], strong.get(c, False)))
+        rows = {}
+        for k, xs in grp.items():
+            if len(xs) < 8:
+                continue
+            rows[k] = {'N': len(xs), 'R20': statistics.median(x[0]['r20'] for x in xs), 'R60': statistics.median(x[0]['r60'] for x in xs),
+                       'R120': statistics.median(x[0]['r120'] for x in xs), 'Rev': statistics.mean(x[1] for x in xs),
+                       'MA20': statistics.mean(x[0]['ma20'] for x in xs), 'Hi60': statistics.mean(x[0]['hi60'] for x in xs)}
+        keys = ['R20', 'R60', 'R120', 'Rev', 'MA20', 'Hi60']
+        m = len(rows)
+        for col in keys:
+            order = sorted(rows, key=lambda k: rows[k][col])
+            for i, k in enumerate(order):
+                rows[k].setdefault('_p', []).append((i + 1) / m)
+        for k in rows:
+            rows[k]['Score'] = round(statistics.mean(rows[k].pop('_p')) * 100)
+        return rows
+    now, prev = rank_inds('now'), rank_inds('prev')
+    order = sorted(now, key=lambda k: -now[k]['Score'])
+    porder = {k: i + 1 for i, k in enumerate(sorted(prev, key=lambda k: -prev[k]['Score']))}
+    inds = []
+    for i, k in enumerate(order, 1):
+        r = now[k]
+        inds.append({'Industry': k, 'Rank': i, 'PrevRank': porder.get(k), 'Score': r['Score'], 'N': r['N'],
+                     'R20': round(r['R20'] * 100, 1), 'R60': round(r['R60'] * 100, 1), 'R120': round(r['R120'] * 100, 1),
+                     'RevPct': round(r['Rev'] * 100), 'MA20Pct': round(r['MA20'] * 100), 'Hi60Pct': round(r['Hi60'] * 100)})
+    rk = {x['Industry']: x['Rank'] for x in inds}
+    chain = []
+    for seg, cs in AI_CHAIN:
+        st = []
+        for c in cs:
+            v = feat.get(c)
+            if not v:
+                continue
+            st.append({'Code': c, 'Name': eod.get(c, {}).get('Name', ''), 'Close': v['close'], 'R20': round(v['now']['r20'] * 100, 1),
+                       'R60': round(v['now']['r60'] * 100, 1), 'Hi252': round(v['hi252'] * 100, 1), 'Rev': bool(strong.get(c, False)),
+                       'MA20': bool(v['now']['ma20']), 'IndRank': rk.get(ind.get(c))})
+        if st:
+            chain.append({'Segment': seg, 'R20': round(statistics.mean(x['R20'] for x in st), 1), 'R60': round(statistics.mean(x['R60'] for x in st), 1),
+                          'Above': sum(x['MA20'] for x in st), 'RevN': sum(x['Rev'] for x in st), 'N': len(st), 'Stocks': st})
+    return {'AsOfDate': days[-1], 'Count': len(inds), 'Industries': inds, 'AIChain': chain,
+            'Rule': '產業綜合分＝20／60／120 日漲幅中位數、營收轉強比例、站上 20 日線比例、近 60 日新高比例，在各產業間的百分位平均（20 日均成交值 ≥ 3,000 萬、至少 8 檔才列）',
+            'Backtest': '每月最強 3 產業：下月平均多賺 +0.7%（2020–23）／+0.6%（2024–26）；最弱 3 產業：-0.9%／-1.6%。未扣成本；網站三策略加入產業濾網未通過檢驗。',
+            'Note': '產業強弱只是背景參考；AI 供應鏈名單是人工整理的觀察清單，不是回測、也不是買進建議。進場仍以網站三策略的買進訊號為準。'}
+
+
 # ---------- 主程式 ----------
 
 def main(argv=None):
@@ -599,14 +716,16 @@ def main(argv=None):
     if not new_days and not repair_days and OUT_JSON.is_file():
         prev = json.loads(OUT_JSON.read_text(encoding='utf-8'))
         if prev.get('AsOfDate') == target and prev.get('Data', {}).get('RollingRange', [None, None])[1] == roll_last:
-            cw = json.loads(CRASH_OUT.read_text(encoding='utf-8')) if CRASH_OUT.is_file() else {}
-            if cw.get('AsOfDate') != target:  # 只補產生大跌後漲停提醒，其他檔案不動
-                dr = {d: read_day(ROLL / f'{d}.csv.gz') for d in roll_days}
-                ev = {r['Code']: r for r in hist[target] if STOCK.fullmatch(r['Code'])}
-                tmp = CRASH_OUT.with_name(CRASH_OUT.name + '.new')
-                tmp.write_bytes((json.dumps(crash_lu_watch(roll_days, dr, set(ev), ev), ensure_ascii=False, indent=1) + '\n').encode('utf-8'))
-                tmp.replace(CRASH_OUT)
-                print(f'CRASH_LU_WATCH 補產生 {target}', flush=True)
+            dr = None
+            for out, fn in ((CRASH_OUT, crash_lu_watch), (SECTOR_OUT, sector_watch)):  # 只補產生缺少的觀察檔，其他檔案不動
+                cw = json.loads(out.read_text(encoding='utf-8')) if out.is_file() else {}
+                if cw.get('AsOfDate') != target:
+                    dr = dr or {d: read_day(ROLL / f'{d}.csv.gz') for d in roll_days}
+                    ev = {r['Code']: r for r in hist[target] if STOCK.fullmatch(r['Code'])}
+                    tmp = out.with_name(out.name + '.new')
+                    tmp.write_bytes((json.dumps(fn(roll_days, dr, set(ev), ev), ensure_ascii=False, indent=1) + '\n').encode('utf-8'))
+                    tmp.replace(out)
+                    print(f'{out.name} 補產生 {target}', flush=True)
             print(f'NO_NEW_SESSION: V5 已是 {target}，不重寫檔案', flush=True)
             return 0
 
@@ -686,6 +805,7 @@ def main(argv=None):
     writes[ROLL_INDEX] = (json.dumps({'Days': days, 'Last': days[-1]}) + '\n').encode('utf-8')
     writes[DAYTRADE_OUT] = (json.dumps(daytrade_watch(days, day_rows, universe, eod), ensure_ascii=False, indent=1) + '\n').encode('utf-8')
     writes[CRASH_OUT] = (json.dumps(crash_lu_watch(days, day_rows, universe, eod), ensure_ascii=False, indent=1) + '\n').encode('utf-8')
+    writes[SECTOR_OUT] = (json.dumps(sector_watch(days, day_rows, universe, eod), ensure_ascii=False, indent=1) + '\n').encode('utf-8')
     if target in fetched:  # 只在取得新的官方交易日時更新首頁行情檔
         writes[EOD_OUT] = (json.dumps(eod_payload(target, list(fetched[target].values())), ensure_ascii=False, indent=1) + '\n').encode('utf-8')
     for p, content in writes.items():
