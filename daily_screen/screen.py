@@ -249,7 +249,22 @@ def main(argv=None):
         if date==existing_max:
             print('NO_NEW_SESSION: existing valid snapshot unchanged',flush=True)
             return 0
-        rows=merge_history(old,items)
+        # Backfill sessions missed between the last snapshot and the latest one (e.g. a delayed run that was skipped);
+        # each backfilled day passes the same strict official parsing, otherwise fail closed.
+        extra=[]
+        d0=datetime.strptime(existing_max,'%Y-%m-%d').date()+timedelta(days=1)
+        d1=datetime.strptime(date,'%Y-%m-%d').date()
+        while d0<d1:
+            day=d0.isoformat();d0+=timedelta(days=1)
+            if datetime.strptime(day,'%Y-%m-%d').weekday()>=5:continue
+            try:tw=get_official('TWSE',day)
+            except NoSession:continue
+            tp=get_official('TPEx',day)
+            m=list(tw.values())+list(tp.values())
+            if len(m)<1700:raise SourceError('COMBINED_COVERAGE_LOW '+day)
+            extra+=m
+            print('BACKFILLED_SESSION=',day,'COUNT=',len(m),flush=True)
+        rows=merge_history(old,extra+items)
     else:
         rows=old
     trade_date,five,filtered,stats=screened(rows)

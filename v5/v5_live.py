@@ -707,7 +707,8 @@ def main(argv=None):
     if new_days and a.offline:
         raise LiveError(f'OFFLINE_BUT_STORE_BEHIND rolling_last={roll_last} target={target}')
     # 行情庫落後超過 daily_screen 的 30 日窗口：直接向官方逐日補抓（無 history 可比對，仍經 parse_payload 驗證）
-    gap_days = weekdays_between(roll_last, min(hist)) if (new_days and min(hist) > roll_last) else []
+    # 行情庫最後一天之後、daily_screen 沒有的平日（含漏掉的交易日）：直接向官方補抓；休市日官方回覆無資料會略過
+    gap_days = [d for d in weekdays_between(roll_last, target) if d not in hist] if new_days else []
     if len(gap_days) > MAX_GAP_WEEKDAYS:
         raise LiveError(f'ROLLING_GAP_TOO_LONG rolling_last={roll_last} weekdays={len(gap_days)}（需重新補種子資料）')
     # 缺參考價的既有交易日（例：種子資料中來自 daily_screen 的日期）：在 history 窗口內就重抓補齊
