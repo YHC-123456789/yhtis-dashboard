@@ -1,5 +1,5 @@
 {
- "AsOfDate": "2026-12-23",
+ "AsOfDate": "2026-12-28",
  "Count": 0,
  "Signals": [],
  "Active": [
@@ -10,42 +10,12 @@
    "Signal": "2026-11-24",
    "DevPct": -27.5,
    "Entry": "2026-11-25",
-   "EntryPx": 40.62,
-   "Last": 38.25,
-   "Ret": -5.8,
-   "Held": 19,
-   "StopPx": 36.56,
-   "DaysLeft": 21
-  },
-  {
-   "Code": "4722",
-   "Name": "國精化",
-   "Market": "TWSE",
-   "Signal": "2026-11-24",
-   "DevPct": -27.3,
-   "Entry": "2026-11-25",
-   "EntryPx": 96.07,
-   "Last": 85.8,
-   "Ret": -10.7,
-   "Held": 19,
-   "StopPx": 86.46,
-   "DaysLeft": 21,
-   "Exit": "停損"
-  },
-  {
-   "Code": "4577",
-   "Name": "達航科技",
-   "Market": "TPEx",
-   "Signal": "2026-11-30",
-   "DevPct": -31.4,
-   "Entry": "2026-12-01",
-   "EntryPx": 81.2,
-   "Last": 83.5,
-   "Ret": 2.8,
-   "Held": 15,
-   "StopPx": 84.8,
-   "DaysLeft": 25,
-   "Exit": "回落出場"
+   "EntryPx": 40.8,
+   "Last": 38.6,
+   "Ret": -5.4,
+   "Held": 22,
+   "StopPx": 36.72,
+   "DaysLeft": 18
   }
  ],
  "Open": 1,
