@@ -159,8 +159,9 @@ def fetch_day(day, hist_rows):
         for k_live, k_hist in (('open', 'Open'), ('high', 'High'), ('low', 'Low'), ('close', 'Close'), ('volume', 'Volume')):
             fv, hv = float(r[k_live]), float(h[code][k_hist])
             if abs(fv - hv) > 1e-6:
-                # daily_screen 在 TPEX_ODDLOT_FROM 之前的上櫃成交量只含整股（1000 股倍數）；官方含零股，必 >= 該值
-                if (k_live == 'volume' and r['market'] == 'TPEx' and day < TPEX_ODDLOT_FROM
+                # daily_screen 的上櫃成交量在 TPEX_ODDLOT_FROM 之前、或當天改用備援網址時只含整股（1000 股倍數）；
+                # 官方 dailyQuotes 含零股，必 >= 該值。價格仍須完全一致。（例：2026-12-29 1240 history=3000 fetched=4594）
+                if (k_live == 'volume' and r['market'] == 'TPEx'
                         and hv % 1000 == 0 and fv >= hv):
                     continue
                 raise LiveError(f'HISTORY_MISMATCH {day} {code} {k_live}: fetched={r[k_live]} history={h[code][k_hist]}')
