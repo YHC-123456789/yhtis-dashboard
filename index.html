@@ -721,19 +721,21 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
   const m=new Map();S.forEach(s=>{const seen=new Set();s.top.concat(s.buy).forEach(x=>{if(seen.has(x.c))return;seen.add(x.c);if(!m.has(x.c))m.set(x.c,{n:x.n,s:[]});m.get(x.c).s.push(s.t.replace(/^\S+\s/,''));});});
   const st=I.Stocks||{};const multi=[...m.entries()].filter(([,v])=>v.s.length>=2).sort((a,b)=>b[1].s.length-a[1].s.length);
   const mrow=multi.slice(0,15).map(([c,v])=>{const q=st[c]||{};return '<tr><td><button type="button" class="ov-names" style="all:unset;cursor:pointer;color:#1f4fa8;font-weight:700" data-c="'+e(c)+'">'+e(c+' '+v.n)+'</button></td><td><b>'+v.s.length+'</b> 個</td><td>'+(q.Close!=null?e(q.Close):'—')+'</td><td>'+v.s.map(x=>'<span class="tag">'+e(x)+'</span>').join('')+'</td></tr>';}).join('');
-  const AL=window.YHTIS_ALLOC;const W=AL&&AL.Weights;
-  const alloc=W?('🚀 飆股 <b>'+W.BW+'%</b>・🛡️ 穩健 <b>'+W.STEADY+'%</b>・💎 估值 <b>'+W.VAL+'%</b> <small class="minor">（依 '+e(AL.AsOf)+' 為止過去 60 日波動計算）</small>'):'<span class="minor">尚未計算（下次 Mac 每月重新訓練時產生）；暫時三個策略各 1/3。</span>';
+  const AL=window.YHTIS_ALLOC;const W0=AL&&AL.Weights;
+  // 飆股上限 10%（2027-01 除權息修正後測試：兩段期間回撤都較小、年化幾乎不變），多出的依比例分給穩健、估值
+  const W=W0?(()=>{const b=+W0.BW||0,s=+W0.STEADY||0,v=+W0.VAL||0;if(b<=10)return {BW:b,STEADY:s,VAL:v,Cap:false};const x=b-10,t=s+v||1;let S=Math.round((s+x*s/t)/5)*5;return {BW:10,STEADY:S,VAL:90-S,Cap:true};})():null;
+  const alloc=W?('🚀 飆股 <b>'+W.BW+'%</b>'+(W.Cap?'<small class="minor">（上限）</small>':'')+'・🛡️ 穩健 <b>'+W.STEADY+'%</b>・💎 估值 <b>'+W.VAL+'%</b> <small class="minor">（依 '+e(AL.AsOf)+' 為止過去 60 日波動計算）</small>'):'<span class="minor">尚未計算（下次 Mac 每月重新訓練時產生）；暫時三個策略各 1/3。</span>';
   const dk=I.Dark;const dkn=dk&&dk.Top?dk.Top.slice(0,5):[];
   const darkTile='<div class="ov-t" style="background:#f6f7f9"><div class="ov-h"><strong>🌑 暗黑放空</strong><span class="ov-perf" style="color:#555">避險用・選用</span></div><div class="ov-st">今日符合 '+(dk?dk.Count:0)+' 檔</div><div class="ov-pp">空頭排列＋營收沒轉強＋近52週低・跌最多在前</div>'+
    (dkn.length?'<div class="ov-names">'+dkn.map(x=>'<button type="button" data-c="'+e(x.Code)+'">'+e(x.Code+' '+x.Name)+'</button>').join('')+'</div>':'')+
    '<div class="ov-pp">單獨做不賺；放空資金占 20～30% 可把回撤 -24%→-15%</div><button type="button" class="ov-go" data-k="dark">看完整 →</button></div>';
   const book='<div class="ov-book"><div class="ov-bh">📘 作戰手冊：做多整套</div><div class="ov-alloc">本月資金：'+alloc+'</div><ol>'+
    '<li><b>選股</b>：照三個策略的買進訊號做，不加主觀判斷。</li>'+
-   '<li><b>資金</b>：每月初依「波動反比」分配（波動小的多放），月中不動。</li>'+
+   '<li><b>資金</b>：每月初依「波動反比」分配（波動小的多放），飆股最多 10%，月中不動。</li>'+
    '<li><b>出場</b>：照各策略規則（回落 20%、停損、持有到期），不提早、不凹單。</li>'+
    '<li><b>不擇時</b>：不因大盤漲跌減碼（回測 13 種大盤濾網都比不控制差）。</li>'+
    '<li><b>選用避險</b>：想少一點回撤，拿 20～30% 資金做 🌑暗黑放空。</li></ol>'+
-   '<div class="ov-pp">前推（2020–26，含成本滑價；2027-01 起改用官方除權息參考價重算，舊數字約高估 4 個百分點）：整套年化 36%、最大回撤 -24%；去掉 2020 年 29%。7 年只有 2022 年虧（-15%）。回測不保證未來。</div></div>';
+   '<div class="ov-pp">前推（2020–26，含成本滑價；2027-01 起改用官方除權息參考價重算，舊數字約高估 4 個百分點）：整套（飆股上限 10%）年化 35%、最大回撤 -24%；2024–26 回撤 -18%（不設上限 -24%）；去掉 2020 年 30%。7 年只有 2022 年虧（-14%）。回測不保證未來。</div></div>';
   const BR=window.YHTIS_BRUTAL;let brutal='';
   if(BR&&BR.Brutal){const B=BR.Brutal,Sd=BR.Steady,Bs=BR.Base;const f=v=>v==null?'—':(v>0?'+':'')+(+v).toFixed(1)+'%';
    const w=n=>n==null?'—':Math.round(n).toLocaleString('zh-TW')+' 元';
