@@ -245,6 +245,18 @@ def selftest():
                 n += 1
         print(f'  參考價與成交金額解析（{d2}，{n} 檔）：全部相同')
 
+        # 1c) 除權息日：官方標 X 不可當成參考價＝收盤；官方除權息表的參考價會取代（有合理性檢查）
+        raw = json.dumps({'tables': [{'title': 'x 每日收盤行情', 'fields': ['證券代號', '收盤價', '漲跌(+/-)', '漲跌價差', '成交金額'],
+                                      'data': [['1101', '24.25', '<p> X</p>', '0.00', '100']]}]}).encode()
+        if m.extra_fields(raw, 'TWSE')['1101'][0] is not None:
+            fail('除權息日（X）被當成參考價＝收盤')
+        m.screen.fetch = lambda u: json.dumps({'stat': 'OK', 'data': [['115年12月31日', '1101', 'x', '25', '24.15'], ['115年12月31日', '1102', 'x', '50', '20']] if 'TWT49U' in u else []}).encode()
+        rows = {'1101': {'close': '24.25', 'ref_price': None}, '1102': {'close': '31.8', 'ref_price': 31.75}}
+        m.apply_corp_refs('2026-12-31', rows)
+        if rows['1101']['ref_price'] != 24.15 or rows['1102']['ref_price'] != 31.75:
+            fail(f'官方除權息參考價套用錯誤 {rows}')
+        print('  除權息日：X 不當成參考價＝收盤、官方參考價正確套用、不合理的官方值不套用')
+
         # 2) 官方資料與 daily_screen 不一致 → 中止、不改檔
         tmp = fresh(td, 'r2'); roll = tmp / 'v5_history/rolling'
         (roll / f'{day}.csv.gz').unlink()

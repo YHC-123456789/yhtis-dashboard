@@ -27,6 +27,7 @@ import re
 import statistics
 import sys
 import time
+import urllib.parse
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -109,6 +110,8 @@ def extra_fields(raw, market):
                 sign = 1.0 if ('color:red' in sign_html or '+' in strip_html(sign_html)) else (
                     -1.0 if ('color:green' in sign_html or '-' in strip_html(sign_html)) else 0.0)
                 chg = None if amt is None else (amt * sign if sign else (0.0 if amt == 0 else None))
+                if 'X' in strip_html(sign_html).upper():  # 除權息日官方標 X、漲跌 0.00：不是「參考價＝收盤」，改由官方除權息表補
+                    chg = None
                 val = screen.value(arr[ix['成交金額']])
             else:
                 chg = screen.value(strip_html(arr[ix['漲跌']]))
@@ -116,6 +119,66 @@ def extra_fields(raw, market):
             ref = round(close - chg, 4) if (close is not None and chg is not None) else None
             out[code] = (ref, val)
     return out
+
+
+CORP_NOTES = []
+
+
+def _roc_day(x):
+    m = re.match(r'\s*(\d{2,4})\D+(\d{1,2})\D+(\d{1,2})', strip_html(x))
+    if not m:
+        return None
+    y, mo, d = map(int, m.groups())
+    return f'{y + 1911 if y < 1911 else y:04d}-{mo:02d}-{d:02d}'
+
+
+def corp_refs(day):
+    """官方「除權除息計算結果」與「減資恢復買賣參考價」（當天）。回傳 code -> (參考價, 種類)。
+    任一來源取不到只記在 CORP_NOTES，不中斷（該股參考價留空，之後的每日流程不會把除權息當成漲跌 0）。"""
+    d = datetime.strptime(day, '%Y-%m-%d')
+    a, b = d.strftime('%Y%m%d'), urllib.parse.quote(d.strftime('%Y/%m/%d'), safe='')
+    srcs = (('exright', f'https://www.twse.com.tw/rwd/zh/exRight/TWT49U?startDate={a}&endDate={a}&response=json'),
+            ('reduce', f'https://www.twse.com.tw/rwd/zh/reducation/TWTAUU?startDate={a}&endDate={a}&response=json'),
+            ('exright', f'https://www.tpex.org.tw/www/zh-tw/bulletin/exDailyQ?startDate={b}&endDate={b}&response=json'),
+            ('reduce', f'https://www.tpex.org.tw/www/zh-tw/bulletin/revivt?startDate={b}&endDate={b}&response=json'))
+    out = {}
+    for kind, url in srcs:
+        try:
+            doc = json.loads(screen.fetch(url))
+        except Exception as e:  # noqa: BLE001
+            CORP_NOTES.append(f'{day} {url.split("?")[0].rsplit("/", 1)[-1]} {type(e).__name__}')
+            continue
+        rows = list(doc.get('data') or []) if isinstance(doc, dict) else []
+        for t in (doc.get('tables') or []) if isinstance(doc, dict) else []:
+            if isinstance(t, dict):
+                rows += t.get('data') or []
+        for r in rows:
+            if not isinstance(r, list) or len(r) < 5 or _roc_day(r[0]) != day:
+                continue
+            code = strip_html(r[1])
+            ref = screen.value(strip_html(r[4]))
+            if screen.is_stock(code) and ref and ref > 0:
+                out[code] = (ref, kind)
+    return out
+
+
+def apply_corp_refs(day, rows, prev_close=None):
+    """用官方參考價取代日行情推算的參考價（有合理性檢查）。回傳修改筆數。"""
+    n = 0
+    for code, (ref, kind) in corp_refs(day).items():
+        r = rows.get(code)
+        cl = f(r['close']) if r else None
+        if not cl:
+            continue
+        pc = (prev_close or {}).get(code)
+        if pc and not (0.01 < ref / pc < 100):
+            continue
+        if kind == 'exright' and abs(cl / ref - 1) > 0.105:
+            continue
+        if r['ref_price'] is None or abs(float(r['ref_price']) - ref) > max(0.011, 0.002 * ref):
+            r['ref_price'] = ref
+            n += 1
+    return n
 
 
 def fetch_day(day, hist_rows):
@@ -147,6 +210,7 @@ def fetch_day(day, hist_rows):
             rows[code] = dict(date=day, market=market, code=code, name=r['Name'], open=r['Open'], high=r['High'], low=r['Low'],
                               close=r['Close'], ref_price=ref, volume=r['Volume'], value=val, source=src,
                               source_sha256=r['SourceSHA256'])
+    apply_corp_refs(day, rows)
     if sum(1 for r in rows.values() if r['ref_price'] is not None) < 0.9 * len(rows):
         raise LiveError(f'REF_PRICE_COVERAGE_LOW {day}')
     if hist_rows is None:
@@ -969,6 +1033,8 @@ def main(argv=None):
         if p.name[:10] not in set(days):
             p.unlink()
 
+    if CORP_NOTES:
+        print('⚠ 官方除權息／減資表未取得（該日除權息股參考價留空）：' + '；'.join(CORP_NOTES[:8]), flush=True)
     print(f'官方日期 {asof} | 合格 {len(vetted)}/{len(universe)} ({100 * cov:.1f}%) | 品質檢查 {dict(audit_cnt)} | 狀態 {status}')
     for i, x in enumerate(rep['Candidates'], 1):
         print(f'{i:2d}. {x["Code"]} {x["Name"]} | 研究分 {x["ResearchScore"]} | RS20 {x["RS20vsMedian"]:+.2f} | 量比 {x["VolumeRatio5"]}')

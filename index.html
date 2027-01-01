@@ -699,9 +699,9 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
  function strats(I){const P=I.Picks&&I.Picks.Groups?I.Picks.Groups.find(g=>g.Key==='STEADY'):null;
   const nm=r=>(r||[]).map(x=>({c:x.Code,n:x.Name}));
   return [
-   {k:'bw',t:'🚀 飆股雷達',perf:'年化 44%',dd:'回撤 -48%',p:'BW',buy:nm(I.BW&&I.BW.Buy),top:nm(I.BW&&I.BW.Top).slice(0,10),hold:I.BW&&I.BW.Holdings,mp:I.BW&&I.BW.MaxPos,note:'60 日內大漲機率'},
-   {k:'picks',t:'🛡️ 穩健組',perf:'年化 36%',dd:'回撤 -36%',p:'STEADY',buy:nm(P&&P.List),top:nm(P&&P.List),hold:null,mp:8,note:'近52週高＋多頭＋收斂＋ADX'},
-   {k:'val',t:'💎 估值選股',perf:'年化 33%',dd:'回撤 -19%',p:'VAL',buy:nm(I.Val&&I.Val.Buy),top:nm(I.Val&&I.Val.Top).slice(0,10),hold:I.Val&&I.Val.Holdings,mp:I.Val&&I.Val.MaxPos,note:'便宜＋營收轉強＋多頭',month:!(I.Val&&I.Val.SignalDay)},
+   {k:'bw',t:'🚀 飆股雷達',perf:'年化 32%',dd:'回撤 -65%',p:'BW',buy:nm(I.BW&&I.BW.Buy),top:nm(I.BW&&I.BW.Top).slice(0,10),hold:I.BW&&I.BW.Holdings,mp:I.BW&&I.BW.MaxPos,note:'60 日內大漲機率'},
+   {k:'picks',t:'🛡️ 穩健組',perf:'年化 33%',dd:'回撤 -37%',p:'STEADY',buy:nm(P&&P.List),top:nm(P&&P.List),hold:null,mp:8,note:'近52週高＋多頭＋收斂＋ADX'},
+   {k:'val',t:'💎 估值選股',perf:'年化 31%',dd:'回撤 -21%',p:'VAL',buy:nm(I.Val&&I.Val.Buy),top:nm(I.Val&&I.Val.Top).slice(0,10),hold:I.Val&&I.Val.Holdings,mp:I.Val&&I.Val.MaxPos,note:'便宜＋營收轉強＋多頭',month:!(I.Val&&I.Val.SignalDay)},
    {k:'main',t:'⏱️ 中期 40 日',perf:'年化 28%',dd:'回撤 -48%',p:'MAIN',buy:nm(I.Main&&I.Main.Buy),top:nm(I.Main&&I.Main.Top).slice(0,20),hold:I.Main&&I.Main.Holdings,mp:I.Main&&I.Main.MaxPos,note:'40 日漲 ≥10% 機率'},
    {k:'long',t:'📅 長期 120 日',perf:'年化 26%',dd:'回撤 -48%',p:'LONG',buy:nm(I.Long&&I.Long.Buy),top:nm(I.Long&&I.Long.Top).slice(0,10),hold:I.Long&&I.Long.Holdings,mp:I.Long&&I.Long.MaxPos,note:'120 日漲 ≥20% 機率'}];}
  function go(k){const b=document.querySelector('#dash-subnav button[data-k="'+k+'"]');if(b)b.click();}
@@ -733,7 +733,7 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
    '<li><b>出場</b>：照各策略規則（回落 20%、停損、持有到期），不提早、不凹單。</li>'+
    '<li><b>不擇時</b>：不因大盤漲跌減碼（回測 13 種大盤濾網都比不控制差）。</li>'+
    '<li><b>選用避險</b>：想少一點回撤，拿 20～30% 資金做 🌑暗黑放空。</li></ol>'+
-   '<div class="ov-pp">前推（2020–26，含成本滑價）：整套年化 42%、最大回撤 -24%；去掉 2020 年 32%。7 年只有 2022 年虧（-15%）。回測不保證未來。</div></div>';
+   '<div class="ov-pp">前推（2020–26，含成本滑價；2027-01 起改用官方除權息參考價重算，舊數字約高估 4 個百分點）：整套年化 36%、最大回撤 -24%；去掉 2020 年 29%。7 年只有 2022 年虧（-15%）。回測不保證未來。</div></div>';
   const BR=window.YHTIS_BRUTAL;let brutal='';
   if(BR&&BR.Brutal){const B=BR.Brutal,Sd=BR.Steady,Bs=BR.Base;const f=v=>v==null?'—':(v>0?'+':'')+(+v).toFixed(1)+'%';
    const w=n=>n==null?'—':Math.round(n).toLocaleString('zh-TW')+' 元';
@@ -746,7 +746,7 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
    brutal='<div class="ov-brutal"><h3>🔥 暴力美學獲利組合 <span class="badge '+(BR.Verified?'verified':'')+'" style="font-size:12px">'+(BR.Verified?'2024–26 檢驗通過':'⚠ 檢驗期未勝過只做多，僅供參考')+'</span></h3>'+rx+
     '<div class="table-wrap"><table><thead><tr><th></th><th>組合</th><th>2020–26 年化／回撤</th><th>2024–26 檢驗</th><th>5 萬元（2020 初→）</th></tr></thead><tbody>'+
     row('🔥 暴力',B)+row('🛡 穩健版',Sd)+row('對照',Bs)+'</tbody></table></div>'+
-    '<div class="wn">⚠ '+((B.Borrow??(B.L-1))>0?'槓桿同時放大獲利與回撤；融資需信用戶，整戶維持率低於 130% 會被追繳。':'不用融資。')+(B.S>0?'放空用融券需信用戶（開戶滿 3 個月等條件）、須整張，部分股票不能融券、股東會前可能強制回補。':'')+'回測若高估（飆股 2020 年 +350%），實際報酬可能較低。'+e(BR.Method||'')+'（資料至 '+e(BR.AsOf||'')+'）。回測不保證未來。</div></div>';}
+    '<div class="wn">⚠ '+((B.Borrow??(B.L-1))>0?'槓桿同時放大獲利與回撤；融資需信用戶，整戶維持率低於 130% 會被追繳。':'不用融資。')+(B.S>0?'放空用融券需信用戶（開戶滿 3 個月等條件）、須整張，部分股票不能融券、股東會前可能強制回補。':'')+'回測若高估（飆股 2020 年 +258%），實際報酬可能較低。'+e(BR.Method||'')+'（資料至 '+e(BR.AsOf||'')+'）。回測不保證未來。</div></div>';}
   // 今日買進：只看三大策略（飆股、穩健、估值）的買進訊號
   const core=S.filter(x=>['bw','picks','val'].includes(x.k));const bmap=new Map();
   core.forEach(x=>x.buy.forEach(b=>{if(!bmap.has(b.c))bmap.set(b.c,{n:b.n,by:[],k:[]});const o=bmap.get(b.c);o.by.push(x.t.replace(/^\S+\s/,''));o.k.push(x.k);}));

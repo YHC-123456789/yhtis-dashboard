@@ -2,7 +2,7 @@
   "AsOfDate": "2026-12-31",
   "Status": "PUBLISHED",
   "Mode": "RESEARCH_OBSERVATION_ONLY",
-  "GeneratedTaipei": "2027-01-01T02:56:48+08:00",
+  "GeneratedTaipei": "2027-01-01T13:50:03+08:00",
   "UniverseTotal": 1951,
   "ValidatedStocks": 1917,
   "CoveragePct": 98.26,
@@ -10,7 +10,7 @@
   "Exclusions": {
     "audit_insufficient_bars": 34
   },
-  "ExRightsAdjustedStocks": 741,
+  "ExRightsAdjustedStocks": 1027,
   "Audit": {
     "insufficient_bars": 34,
     "ok": 1917
@@ -193,48 +193,13 @@
       "2025-12-04",
       "2026-12-31"
     ],
-    "SyncedDays": [
-      "2026-12-29",
-      "2026-12-30",
-      "2026-12-31"
-    ],
+    "SyncedDays": [],
     "RepairedRefDays": [],
     "BackfilledDays": [],
     "ClosedDays": [],
     "Source": "TWSE MI_INDEX / TPEx dailyQuotes official daily OHLCV (unadjusted; TPEx volume incl. odd lots)"
   },
   "Candidates": [
-    {
-      "Code": "2345",
-      "Name": "智邦",
-      "Market": "TWSE",
-      "Date": "2026-12-31",
-      "Close": 1875.0,
-      "AvgValue20": 9719832462,
-      "LowLiquidity": false,
-      "ExRightsDates": [
-        "2026-07-30",
-        "2026-12-04"
-      ],
-      "Return5Pct": 25.418,
-      "Return20Pct": 29.198,
-      "OBV10Change": 18167027.0,
-      "OBV10Rising": true,
-      "BBW20": 0.2874,
-      "BBWvsRecentMedian": 0.812,
-      "BBWContracting": true,
-      "K": 63.85,
-      "D": 53.19,
-      "J": 85.19,
-      "JTurningUp": true,
-      "VolumeRatio5": 1.294,
-      "NearPrior20High": true,
-      "EMA9Above20": true,
-      "RS5vsMedian": 23.691,
-      "RS20vsMedian": 28.845,
-      "ResearchScore": 11,
-      "EligibleResearch": true
-    },
     {
       "Code": "2719",
       "Name": "燦星旅",
@@ -262,8 +227,8 @@
       "VolumeRatio5": 1.24,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 1.835,
-      "RS20vsMedian": 8.896,
+      "RS5vsMedian": 1.83,
+      "RS20vsMedian": 8.912,
       "ResearchScore": 11,
       "EligibleResearch": true
     },
@@ -275,7 +240,9 @@
       "Close": 80.4,
       "AvgValue20": 5408185,
       "LowLiquidity": true,
-      "ExRightsDates": [],
+      "ExRightsDates": [
+        "2026-07-13"
+      ],
       "Return5Pct": 5.236,
       "Return20Pct": 9.239,
       "OBV10Change": 331119.0,
@@ -290,8 +257,8 @@
       "VolumeRatio5": 4.183,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 3.509,
-      "RS20vsMedian": 8.886,
+      "RS5vsMedian": 3.504,
+      "RS20vsMedian": 8.902,
       "ResearchScore": 11,
       "EligibleResearch": true
     },
@@ -318,8 +285,8 @@
       "VolumeRatio5": 1.731,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 3.848,
-      "RS20vsMedian": 35.521,
+      "RS5vsMedian": 3.843,
+      "RS20vsMedian": 35.537,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -346,8 +313,8 @@
       "VolumeRatio5": 1.116,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 15.43,
-      "RS20vsMedian": 30.248,
+      "RS5vsMedian": 15.425,
+      "RS20vsMedian": 30.264,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -376,8 +343,8 @@
       "VolumeRatio5": 1.191,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 16.171,
-      "RS20vsMedian": 21.348,
+      "RS5vsMedian": 16.166,
+      "RS20vsMedian": 21.364,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -406,8 +373,8 @@
       "VolumeRatio5": 6.543,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 2.186,
-      "RS20vsMedian": 20.967,
+      "RS5vsMedian": 2.181,
+      "RS20vsMedian": 20.983,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -419,7 +386,9 @@
       "Close": 46.8,
       "AvgValue20": 447320892,
       "LowLiquidity": false,
-      "ExRightsDates": [],
+      "ExRightsDates": [
+        "2026-08-27"
+      ],
       "Return5Pct": 6.364,
       "Return20Pct": 20.619,
       "OBV10Change": 21306872.0,
@@ -434,8 +403,8 @@
       "VolumeRatio5": 2.251,
       "NearPrior20High": false,
       "EMA9Above20": true,
-      "RS5vsMedian": 4.637,
-      "RS20vsMedian": 20.266,
+      "RS5vsMedian": 4.632,
+      "RS20vsMedian": 20.282,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -462,8 +431,8 @@
       "VolumeRatio5": 1.689,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 4.237,
-      "RS20vsMedian": 18.836,
+      "RS5vsMedian": 4.232,
+      "RS20vsMedian": 18.852,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -475,7 +444,9 @@
       "Close": 35.6,
       "AvgValue20": 78573153,
       "LowLiquidity": false,
-      "ExRightsDates": [],
+      "ExRightsDates": [
+        "2026-07-27"
+      ],
       "Return5Pct": 22.547,
       "Return20Pct": 15.21,
       "OBV10Change": 9669512.0,
@@ -490,44 +461,43 @@
       "VolumeRatio5": 1.686,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 20.82,
-      "RS20vsMedian": 14.857,
+      "RS5vsMedian": 20.815,
+      "RS20vsMedian": 14.873,
+      "ResearchScore": 10,
+      "EligibleResearch": true
+    },
+    {
+      "Code": "2497",
+      "Name": "怡利電",
+      "Market": "TWSE",
+      "Date": "2026-12-31",
+      "Close": 35.35,
+      "AvgValue20": 13160486,
+      "LowLiquidity": true,
+      "ExRightsDates": [
+        "2026-07-28"
+      ],
+      "Return5Pct": 4.124,
+      "Return20Pct": 12.939,
+      "OBV10Change": 742449.0,
+      "OBV10Rising": true,
+      "BBW20": 0.12683,
+      "BBWvsRecentMedian": 0.645,
+      "BBWContracting": true,
+      "K": 91.26,
+      "D": 83.49,
+      "J": 106.8,
+      "JTurningUp": false,
+      "VolumeRatio5": 1.108,
+      "NearPrior20High": true,
+      "EMA9Above20": true,
+      "RS5vsMedian": 2.392,
+      "RS20vsMedian": 12.602,
       "ResearchScore": 10,
       "EligibleResearch": true
     }
   ],
   "CandidatesLiquid": [
-    {
-      "Code": "2345",
-      "Name": "智邦",
-      "Market": "TWSE",
-      "Date": "2026-12-31",
-      "Close": 1875.0,
-      "AvgValue20": 9719832462,
-      "LowLiquidity": false,
-      "ExRightsDates": [
-        "2026-07-30",
-        "2026-12-04"
-      ],
-      "Return5Pct": 25.418,
-      "Return20Pct": 29.198,
-      "OBV10Change": 18167027.0,
-      "OBV10Rising": true,
-      "BBW20": 0.2874,
-      "BBWvsRecentMedian": 0.812,
-      "BBWContracting": true,
-      "K": 63.85,
-      "D": 53.19,
-      "J": 85.19,
-      "JTurningUp": true,
-      "VolumeRatio5": 1.294,
-      "NearPrior20High": true,
-      "EMA9Above20": true,
-      "RS5vsMedian": 23.691,
-      "RS20vsMedian": 28.845,
-      "ResearchScore": 11,
-      "EligibleResearch": true
-    },
     {
       "Code": "2464",
       "Name": "盟立",
@@ -553,8 +523,8 @@
       "VolumeRatio5": 1.191,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 16.171,
-      "RS20vsMedian": 21.348,
+      "RS5vsMedian": 16.166,
+      "RS20vsMedian": 21.364,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -566,7 +536,9 @@
       "Close": 46.8,
       "AvgValue20": 447320892,
       "LowLiquidity": false,
-      "ExRightsDates": [],
+      "ExRightsDates": [
+        "2026-08-27"
+      ],
       "Return5Pct": 6.364,
       "Return20Pct": 20.619,
       "OBV10Change": 21306872.0,
@@ -581,8 +553,8 @@
       "VolumeRatio5": 2.251,
       "NearPrior20High": false,
       "EMA9Above20": true,
-      "RS5vsMedian": 4.637,
-      "RS20vsMedian": 20.266,
+      "RS5vsMedian": 4.632,
+      "RS20vsMedian": 20.282,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -609,8 +581,8 @@
       "VolumeRatio5": 1.689,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 4.237,
-      "RS20vsMedian": 18.836,
+      "RS5vsMedian": 4.232,
+      "RS20vsMedian": 18.852,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -622,7 +594,9 @@
       "Close": 35.6,
       "AvgValue20": 78573153,
       "LowLiquidity": false,
-      "ExRightsDates": [],
+      "ExRightsDates": [
+        "2026-07-27"
+      ],
       "Return5Pct": 22.547,
       "Return20Pct": 15.21,
       "OBV10Change": 9669512.0,
@@ -637,8 +611,8 @@
       "VolumeRatio5": 1.686,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 20.82,
-      "RS20vsMedian": 14.857,
+      "RS5vsMedian": 20.815,
+      "RS20vsMedian": 14.873,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -667,8 +641,8 @@
       "VolumeRatio5": 2.882,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 3.057,
-      "RS20vsMedian": 8.287,
+      "RS5vsMedian": 3.052,
+      "RS20vsMedian": 8.303,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -695,8 +669,8 @@
       "VolumeRatio5": 1.053,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 3.591,
-      "RS20vsMedian": 8.132,
+      "RS5vsMedian": 3.586,
+      "RS20vsMedian": 8.148,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -725,8 +699,8 @@
       "VolumeRatio5": 2.767,
       "NearPrior20High": true,
       "EMA9Above20": false,
-      "RS5vsMedian": 3.261,
-      "RS20vsMedian": 0.791,
+      "RS5vsMedian": 3.256,
+      "RS20vsMedian": 0.807,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -753,8 +727,8 @@
       "VolumeRatio5": 1.053,
       "NearPrior20High": false,
       "EMA9Above20": true,
-      "RS5vsMedian": 6.194,
-      "RS20vsMedian": 0.573,
+      "RS5vsMedian": 6.189,
+      "RS20vsMedian": 0.589,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -781,8 +755,36 @@
       "VolumeRatio5": 1.003,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 5.565,
-      "RS20vsMedian": 55.236,
+      "RS5vsMedian": 5.56,
+      "RS20vsMedian": 55.252,
+      "ResearchScore": 9,
+      "EligibleResearch": true
+    },
+    {
+      "Code": "3029",
+      "Name": "零壹",
+      "Market": "TWSE",
+      "Date": "2026-12-31",
+      "Close": 194.0,
+      "AvgValue20": 2533613446,
+      "LowLiquidity": false,
+      "ExRightsDates": [],
+      "Return5Pct": 17.933,
+      "Return20Pct": 48.092,
+      "OBV10Change": 133284873.0,
+      "OBV10Rising": true,
+      "BBW20": 0.34611,
+      "BBWvsRecentMedian": 0.747,
+      "BBWContracting": true,
+      "K": 81.18,
+      "D": 75.71,
+      "J": 92.13,
+      "JTurningUp": false,
+      "VolumeRatio5": 2.807,
+      "NearPrior20High": false,
+      "EMA9Above20": true,
+      "RS5vsMedian": 16.201,
+      "RS20vsMedian": 47.755,
       "ResearchScore": 9,
       "EligibleResearch": true
     }
@@ -815,8 +817,8 @@
       "VolumeRatio5": 1.24,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 1.835,
-      "RS20vsMedian": 8.896,
+      "RS5vsMedian": 1.83,
+      "RS20vsMedian": 8.912,
       "ResearchScore": 11,
       "EligibleResearch": true
     },
@@ -828,7 +830,9 @@
       "Close": 80.4,
       "AvgValue20": 5408185,
       "LowLiquidity": true,
-      "ExRightsDates": [],
+      "ExRightsDates": [
+        "2026-07-13"
+      ],
       "Return5Pct": 5.236,
       "Return20Pct": 9.239,
       "OBV10Change": 331119.0,
@@ -843,8 +847,8 @@
       "VolumeRatio5": 4.183,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 3.509,
-      "RS20vsMedian": 8.886,
+      "RS5vsMedian": 3.504,
+      "RS20vsMedian": 8.902,
       "ResearchScore": 11,
       "EligibleResearch": true
     },
@@ -871,8 +875,8 @@
       "VolumeRatio5": 1.731,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 3.848,
-      "RS20vsMedian": 35.521,
+      "RS5vsMedian": 3.843,
+      "RS20vsMedian": 35.537,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -899,8 +903,8 @@
       "VolumeRatio5": 1.116,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 15.43,
-      "RS20vsMedian": 30.248,
+      "RS5vsMedian": 15.425,
+      "RS20vsMedian": 30.264,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -929,8 +933,8 @@
       "VolumeRatio5": 6.543,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 2.186,
-      "RS20vsMedian": 20.967,
+      "RS5vsMedian": 2.181,
+      "RS20vsMedian": 20.983,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -959,8 +963,8 @@
       "VolumeRatio5": 1.108,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 2.397,
-      "RS20vsMedian": 12.586,
+      "RS5vsMedian": 2.392,
+      "RS20vsMedian": 12.602,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -987,8 +991,8 @@
       "VolumeRatio5": 1.531,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 0.635,
-      "RS20vsMedian": 10.758,
+      "RS5vsMedian": 0.63,
+      "RS20vsMedian": 10.774,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -1000,7 +1004,9 @@
       "Close": 115.0,
       "AvgValue20": 17363519,
       "LowLiquidity": true,
-      "ExRightsDates": [],
+      "ExRightsDates": [
+        "2026-07-22"
+      ],
       "Return5Pct": 6.977,
       "Return20Pct": 8.491,
       "OBV10Change": 921568.0,
@@ -1015,8 +1021,8 @@
       "VolumeRatio5": 1.443,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 5.25,
-      "RS20vsMedian": 8.138,
+      "RS5vsMedian": 5.245,
+      "RS20vsMedian": 8.154,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -1043,8 +1049,8 @@
       "VolumeRatio5": 4.286,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 0.637,
-      "RS20vsMedian": 8.042,
+      "RS5vsMedian": 0.632,
+      "RS20vsMedian": 8.058,
       "ResearchScore": 10,
       "EligibleResearch": true
     },
@@ -1071,8 +1077,8 @@
       "VolumeRatio5": 1.438,
       "NearPrior20High": true,
       "EMA9Above20": true,
-      "RS5vsMedian": 0.657,
-      "RS20vsMedian": 7.608,
+      "RS5vsMedian": 0.652,
+      "RS20vsMedian": 7.624,
       "ResearchScore": 10,
       "EligibleResearch": true
     }
