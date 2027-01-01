@@ -908,14 +908,17 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
    '.ov-tl{font-size:14px;font-weight:700}.ov-tn{font-size:26px;font-weight:800;line-height:1.1}.ov-tile.on .ov-tn{color:#067647}.ov-tn small{font-size:13px;font-weight:600}'+
    '.ov-ts{font-size:12px}.ov-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#12b76a;margin-right:5px;animation:ovp 1.6s infinite}'+
    '@keyframes ovp{0%,100%{opacity:1}50%{opacity:.35}}.ov-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}'+
-   '.ov-chip{all:unset;cursor:pointer;padding:6px 12px;border:1px solid #d0d5dd;border-radius:999px;font-size:13px;color:#344054;background:#fff}.ov-chip.sel{background:#1f4fa8;color:#fff;border-color:#1f4fa8}</style>'+
+   '.ov-chip{all:unset;cursor:pointer;padding:6px 12px;border:1px solid #d0d5dd;border-radius:999px;font-size:13px;color:#344054;background:#fff}.ov-chip.sel{background:#1f4fa8;color:#fff;border-color:#1f4fa8}'+'#ov-detail{scroll-margin-top:12px}.ov-dh{display:flex;justify-content:space-between;align-items:center;margin:4px 0 8px;padding:8px 12px;background:#eff4ff;border-radius:10px;color:#1f4fa8;font-size:15px}'+'.ov-close{all:unset;cursor:pointer;padding:4px 10px;border:1px solid #b2ccff;border-radius:999px;font-size:13px;background:#fff}'+'.ov-tile.sel::after{content:"▼ 看下方";font-size:11px;color:#1f4fa8;font-weight:700}'+'@media(max-width:640px){.ov-board{grid-template-columns:repeat(2,1fr);gap:8px}.ov-tile{padding:10px 11px}.ov-tn{font-size:22px}.ov-tl{font-size:13px}}</style>'+
    '<div class="toolrow"><h2 style="margin:0">📋 今日總覽｜'+e(I.AsOfDate||'')+' 收盤後</h2><span class="badge verified">年化＝2020–26 前推驗證、含成本滑價</span></div>'+
    '<div class="ov-mk"><span>市場狀態 <b>'+e(M.State||T.Zone||'—')+'</b></span><span>站上 20 日線 <b>'+(T.AboveMA20Pct??M.AboveMA20Pct??'—')+'%</b></span><span>上漲 '+e(M.Up??'—')+'／下跌 '+e(M.Down??'—')+'</span><span>漲停 '+e(M.LimitUp??'—')+' 檔</span><span>亮燈 <b>'+lit+'</b>／'+G.length+' 組</span></div>'+
    '<div class="ov-board">'+G.map(tile).join('')+'</div><div class="ov-chips">'+T2.map(chip).join('')+'</div><div id="ov-detail"></div>'+
    '<p class="minor" style="margin:6px 0 0;font-size:12px">點各組看名單與買賣價；🚀🛡️💎 會切到該策略頁。亮燈＝今天有明天開盤可買的訊號。綜合建議只看三大策略，⭐ 起漲規則與恐慌等為紙上追蹤。</p>';
-  const show=id=>{const d=c.querySelector('#ov-detail');const same=window.YHTIS_OVP===id;window.YHTIS_OVP=same?null:id;
-   c.querySelectorAll('[data-p]').forEach(b=>b.classList.toggle('sel',!same&&b.dataset.p===id));d.innerHTML=same?'':(PANEL[id]||'');};
-  if(window.YHTIS_OVP&&PANEL[window.YHTIS_OVP]){const id=window.YHTIS_OVP;window.YHTIS_OVP=null;show(id);}
+  const show=(id,quiet)=>{const d=c.querySelector('#ov-detail');const same=window.YHTIS_OVP===id;window.YHTIS_OVP=same?null:id;
+   c.querySelectorAll('[data-p]').forEach(b=>b.classList.toggle('sel',!same&&b.dataset.p===id));
+   const lab=(G.concat(T2).find(x=>x.id===id)||{}).t||'';
+   d.innerHTML=same?'':'<div class="ov-dh"><b>▼ '+e(lab)+'</b><button type="button" class="ov-close" data-p="'+id+'">✕ 收起</button></div>'+(PANEL[id]||'');
+   if(!quiet){const bd=c.querySelector('.ov-board');const r=(same&&bd?bd:d).getBoundingClientRect();let off=8;document.querySelectorAll('header,#dash-subnav').forEach(n=>{const q=n.getBoundingClientRect();if(q.height&&q.top<window.innerHeight/3)off=Math.max(off,q.bottom+8);});if(r.top>window.innerHeight*0.55||r.top<off)window.scrollTo({top:window.scrollY+r.top-off,behavior:'smooth'});}};
+  if(window.YHTIS_OVP&&PANEL[window.YHTIS_OVP]){const id=window.YHTIS_OVP;window.YHTIS_OVP=null;show(id,true);}
   c.onclick=ev=>{const b=ev.target.closest('[data-c]');if(b&&typeof chooseStock==='function'){chooseStock(b.dataset.c);return;}const g=ev.target.closest('.ov-go');if(g){go(g.dataset.k);return;}
    const t=ev.target.closest('[data-p]');if(t){if(t.dataset.go2){go(t.dataset.go2);return;}show(t.dataset.p);}};}
  window.YHTIS_OV=render;
