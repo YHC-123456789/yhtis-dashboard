@@ -881,15 +881,43 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
    '<p class="minor" style="margin:6px 0 0;font-size:12px">⭐ 最佳買點＝同時被 2 組以上選中，或也在三大策略名單。每組只列明天照規則真的會買的（依名額與成交值順序，每組最多 3 檔）。這些規則都是紙上追蹤，不併入網站組合；出場規則見各組詳情。</p></div>';
   const chkBox='<div class="ov-buy" style="border-color:#0e9384"><h3 style="margin:0 0 6px;color:#107569">🧪 實戰驗證</h3><div class="table-wrap"><table><thead><tr><th>策略</th><th>紙上實戰</th><th>回測同期間正常範圍</th><th>實戰判定</th><th>每月健檢</th></tr></thead><tbody>'+chkRows+'</tbody></table></div>'+
    '<p class="minor" style="margin:6px 0 0;font-size:12px">紙上實戰＝網站每天自動記錄的買進訊號，照規則模擬持有，不是真實下單。正常範圍＝回測中持有相同天數的 10%～90% 報酬區間；實戰平均落在區間內代表策略照預期運作，連續低於區間要提高警覺。每月健檢'+(HL?'資料到 '+e(HL.AsOf)+'；資金分配：'+(HL.Alloc&&HL.Alloc.Better?'✅ 建議改用「'+e(HL.Alloc.Pick)+'」':'現行最好，不改'):'尚未上傳')+'。</p></div>';
-  c.innerHTML='<div class="toolrow"><h2 style="margin:0">📋 今日總覽｜'+e(I.AsOfDate||'')+' 收盤後</h2><span class="badge verified">年化＝2020–26 前推驗證、含成本滑價</span></div>'+
-   '<div class="ov-mk"><span>市場狀態 <b>'+e(M.State||T.Zone||'—')+'</b></span><span>站上 20 日線 <b>'+(T.AboveMA20Pct??M.AboveMA20Pct??'—')+'%</b></span><span>上漲 '+e(M.Up??'—')+'／下跌 '+e(M.Down??'—')+'</span><span>漲停 '+e(M.LimitUp??'—')+' 檔</span></div>'+
-   (PW?'<button type="button" class="ov-jump" onclick="var t=document.getElementById(\'ov-panic\');if(t)t.scrollIntoView({behavior:\'smooth\'})" style="display:block;width:100%;text-align:left;margin:8px 0 10px;padding:10px 14px;border:2px solid #7a5af8;border-radius:10px;background:#f4f3ff;color:#5925dc;font-size:15px;font-weight:700;cursor:pointer">😱 恐慌＋營收轉強：'+(PW.SwitchOn?'🟢 開・明天可買 '+(PW.Signals||[]).length+' 檔':'⚪ 關')+'・紙上持有 '+(PW.Open||[]).length+' 筆'+((PW.Open||[]).some(x=>x.SellTomorrow)?'・<span style="color:#b42318">明天要賣 '+(PW.Open||[]).filter(x=>x.SellTomorrow).length+' 筆</span>':'')+'　<span style="float:right">看詳情 ↓</span></button>':'')+
-   (RW?'<button type="button" class="ov-jump" onclick="var t=document.getElementById(\'ov-rule\');if(t)t.scrollIntoView({behavior:\'smooth\'})" style="display:block;width:100%;text-align:left;margin:0 0 10px;padding:10px 14px;border:2px solid #0086c9;border-radius:10px;background:#f0f9ff;color:#026aa2;font-size:15px;font-weight:700;cursor:pointer">🔬 起漲規則：'+RW.Rules.map(R=>e(R.Title.replace(/^\S+\s/,''))+' '+R.Count+' 檔').join('・')+'　<span style="float:right">看詳情 ↓</span></button>':'')+
-   buyBox+pickBox+grpBox+winBox+upBox+crashBox+panBox+ruleBox+secBox+chkBox+'<details class="ov-more"><summary>📂 展開：各策略詳情、資金配置、暴力美學組合、多策略重疊</summary>'+brutal+book+'<div id="ov-grid">'+tiles+darkTile+'</div>'+
+  // ===== 訊號看板：最上面只顯示各組今天買入幾檔，有訊号亮燈；細節放在各自按鈕 =====
+  const more='<div class="ov-more-in">'+brutal+book+'<div id="ov-grid">'+tiles+darkTile+'</div>'+
    '<div id="ov-multi" style="margin-top:18px"><h3 style="font-size:16px;margin:0 0 4px">⭐ 同時被多個策略選中</h3><p class="minor" style="margin:0 0 6px">各策略名單互相重疊的股票，可優先觀察（未另做回測）。</p>'+
    (mrow?'<div class="table-wrap"><table><thead><tr><th>股票</th><th>策略數</th><th>收盤</th><th>哪些策略</th></tr></thead><tbody>'+mrow+'</tbody></table></div>':'<p class="minor">今天沒有重疊的股票。</p>')+'</div>'+
-   '<div class="ov-ref">參考用、不建議照做：多因子（前推僅 12%）、短期隔日沖（虧損）、5 日極短線（144 組全虧，未上線）。點股票名稱看個股分析。</div></details>';
-  c.onclick=ev=>{const b=ev.target.closest('[data-c]');if(b&&typeof chooseStock==='function'){chooseStock(b.dataset.c);return;}const g=ev.target.closest('.ov-go');if(g)go(g.dataset.k);};}
+   '<div class="ov-ref">參考用、不建議照做：多因子（前推僅 12%）、短期隔日沖（虧損）、5 日極短線（144 組全虧，未上線）。點股票名稱看個股分析。</div></div>';
+  const bn=k=>{const x=S.find(y=>y.k===k);return x?x.buy.length:0;};
+  const ruleP={};if(RW)RW.Rules.forEach(R=>{const d=document.createElement('div');d.innerHTML=ruleBox;const sec=[...d.querySelectorAll('#ov-rule > div')].find(x=>x.querySelector('h4')&&x.querySelector('h4').textContent.indexOf(R.Title)===0);
+   ruleP[R.Key]='<div class="ov-buy" style="border-color:#0086c9"><h3 style="margin:0 0 6px;color:#026aa2">🔬 起漲規則（紙上追蹤）</h3>'+(sec?sec.outerHTML.replace('border-top:1px solid #e4e7ec;padding-top:8px;margin-top:8px',''):'')+'<p class="minor" style="margin:8px 0 0;font-size:12px">'+e(RW.Method)+' ⚠ '+e(RW.Note)+'</p></div>';});
+  const G=[
+   {id:'all',t:'⭐ 綜合建議',n:strong.length+good.length,sub:'強烈 '+strong.length+'・值得 '+good.length,p:buyBox+pickBox},
+   {id:'bw',t:'🚀 飆股雷達',n:bn('bw'),go:'bw'},{id:'picks',t:'🛡️ 穩健組',n:bn('picks'),go:'picks'},{id:'val',t:'💎 估值選股',n:bn('val'),go:'val'},
+   {id:'crash',t:'🛟 大跌後漲停',n:CW?(CW.Signals||[]).length:0,sub:CW?'持有 '+(CW.Active||[]).length+' 檔':'',p:crashBox},
+   {id:'panic',t:'😱 恐慌＋營收',n:PW&&PW.SwitchOn?(PW.Signals||[]).length:0,sub:PW?(PW.SwitchOn?'開關 開':'開關 關')+'・持有 '+(PW.Open||[]).length:'',p:panBox}]
+   .concat(RW?RW.Rules.map(R=>({id:R.Key,t:R.Title,n:R.Count,sub:'持有 '+(R.Open||[]).length+'/10'+(R.FreeSlots<=0&&R.Count?'（名額滿）':'')+((R.Open||[]).some(x=>x.SellTomorrow)?'・明天賣 '+R.Open.filter(x=>x.SellTomorrow).length:''),p:ruleP[R.Key]})):[]);
+  const T2=[{id:'win',t:'📈 持有獲利 ≥10%',n:wins.length,p:winBox},{id:'up',t:'🎯 合理價空間',n:ups.length,p:upBox},{id:'grp',t:'📋 各組名單',p:grpBox},
+   {id:'sec',t:'🔄 產業強弱',p:secBox},{id:'chk',t:'🧪 實戰驗證',p:chkBox},{id:'more',t:'📂 資金配置・更多',p:more}];
+  const PANEL={};G.concat(T2).forEach(x=>{if(x.p)PANEL[x.id]=x.p;});
+  const lit=G.filter(x=>x.n>0).length;
+  const tile=x=>'<button type="button" class="ov-tile'+(x.n>0?' on':'')+'" data-p="'+x.id+'"'+(x.go?' data-go2="'+x.go+'"':'')+'><span class="ov-tl">'+e(x.t)+'</span><span class="ov-tn">'+(x.n>0?x.n:'0')+'<small> 檔</small></span><span class="ov-ts">'+(x.n>0?'<i class="ov-dot"></i>今日買入':'今日無訊號')+(x.sub?'・'+e(x.sub):'')+'</span></button>';
+  const chip=x=>'<button type="button" class="ov-chip" data-p="'+x.id+'">'+e(x.t)+(x.n!=null?' <b>'+x.n+'</b>':'')+'</button>';
+  c.innerHTML='<style>.ov-board{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:12px 0 10px}'+
+   '.ov-tile{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:12px 14px;border:1px solid #e4e7ec;border-radius:12px;background:#f9fafb;color:#667085;transition:.15s}'+
+   '.ov-tile:hover{border-color:#98a2b3}.ov-tile.sel{outline:2px solid #1f4fa8;outline-offset:1px}'+
+   '.ov-tile.on{background:#fff;border-color:#12b76a;color:#101828;box-shadow:0 0 0 3px rgba(18,183,106,.15)}'+
+   '.ov-tl{font-size:14px;font-weight:700}.ov-tn{font-size:26px;font-weight:800;line-height:1.1}.ov-tile.on .ov-tn{color:#067647}.ov-tn small{font-size:13px;font-weight:600}'+
+   '.ov-ts{font-size:12px}.ov-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#12b76a;margin-right:5px;animation:ovp 1.6s infinite}'+
+   '@keyframes ovp{0%,100%{opacity:1}50%{opacity:.35}}.ov-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}'+
+   '.ov-chip{all:unset;cursor:pointer;padding:6px 12px;border:1px solid #d0d5dd;border-radius:999px;font-size:13px;color:#344054;background:#fff}.ov-chip.sel{background:#1f4fa8;color:#fff;border-color:#1f4fa8}</style>'+
+   '<div class="toolrow"><h2 style="margin:0">📋 今日總覽｜'+e(I.AsOfDate||'')+' 收盤後</h2><span class="badge verified">年化＝2020–26 前推驗證、含成本滑價</span></div>'+
+   '<div class="ov-mk"><span>市場狀態 <b>'+e(M.State||T.Zone||'—')+'</b></span><span>站上 20 日線 <b>'+(T.AboveMA20Pct??M.AboveMA20Pct??'—')+'%</b></span><span>上漲 '+e(M.Up??'—')+'／下跌 '+e(M.Down??'—')+'</span><span>漲停 '+e(M.LimitUp??'—')+' 檔</span><span>亮燈 <b>'+lit+'</b>／'+G.length+' 組</span></div>'+
+   '<div class="ov-board">'+G.map(tile).join('')+'</div><div class="ov-chips">'+T2.map(chip).join('')+'</div><div id="ov-detail"></div>'+
+   '<p class="minor" style="margin:6px 0 0;font-size:12px">點各組看名單與買賣價；🚀🛡️💎 會切到該策略頁。亮燈＝今天有明天開盤可買的訊號。綜合建議只看三大策略，⭐ 起漲規則與恐慌等為紙上追蹤。</p>';
+  const show=id=>{const d=c.querySelector('#ov-detail');const same=window.YHTIS_OVP===id;window.YHTIS_OVP=same?null:id;
+   c.querySelectorAll('[data-p]').forEach(b=>b.classList.toggle('sel',!same&&b.dataset.p===id));d.innerHTML=same?'':(PANEL[id]||'');};
+  if(window.YHTIS_OVP&&PANEL[window.YHTIS_OVP]){const id=window.YHTIS_OVP;window.YHTIS_OVP=null;show(id);}
+  c.onclick=ev=>{const b=ev.target.closest('[data-c]');if(b&&typeof chooseStock==='function'){chooseStock(b.dataset.c);return;}const g=ev.target.closest('.ov-go');if(g){go(g.dataset.k);return;}
+   const t=ev.target.closest('[data-p]');if(t){if(t.dataset.go2){go(t.dataset.go2);return;}show(t.dataset.p);}};}
  window.YHTIS_OV=render;
  try{fetch('./v5/backtest/alloc.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.Weights){window.YHTIS_ALLOC=j;render();}}).catch(()=>{});}catch(e){}
   try{fetch('./v5/sector_watch.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.AsOfDate){window.YHTIS_SECTOR=j;render();}}).catch(()=>{});}catch(e){}
