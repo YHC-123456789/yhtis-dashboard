@@ -686,6 +686,156 @@ def sector_watch(days, day_rows, universe, eod):
             'Note': '產業強弱只是背景參考；AI 供應鏈名單是人工整理的觀察清單，不是回測、也不是買進建議。進場仍以網站三策略的買進訊號為準。'}
 
 
+PANIC_OUT = ROOT / 'v5/panic_watch.json'
+PANIC_TH, PANIC_HOLD, PANIC_MIN_VALUE20, PANIC_COST = 0.20, 60, 5e7, 0.00785
+
+
+def _panic_rev():
+    """月營收（含年增率）逐月歷史，供恐慌規則卡判斷「營收轉強」。"""
+    ind, hist = {}, defaultdict(dict)
+    for p in sorted(REV_DIR.glob('*.csv.gz')):
+        with gzip.open(p, 'rt', encoding='utf-8', newline='') as fh:
+            for r in csv.DictReader(fh):
+                c = r.get('code', '')
+                if r.get('industry'):
+                    ind[c] = r['industry']
+                try:
+                    hist[c][int(r['ym'])] = (float(r['rev']), float(r['yoy']))
+                except (KeyError, TypeError, ValueError):
+                    pass
+    return ind, hist
+
+
+def _ym_add(ym, k):
+    y, m = divmod(ym // 100 * 12 + ym % 100 - 1 + k, 12)
+    return y * 100 + m + 1
+
+
+def panic_watch(days, day_rows, universe, eod):
+    """恐慌＋營收轉強（紙上追蹤）：站上 20 日線的股票比例 < 20% 才開；近 3 月平均營收年增 > 前 3 個月、最新月營收創 12 個月新高
+    （次月 11 日起採用、75 天內有效）；20 日均成交值 ≥ 5,000 萬、上市櫃滿約一年 → 隔天開盤買（開盤漲 ≥9.5% 放棄）；抱 60 個交易日隔天開盤賣。
+    回測（本機 panic_lab.py，2019–26 真實資料，每筆扣 0.785%）：2019–24 上漲 58%、平均 +12.2%、中位 +3.0%；2025–26 上漲 52%、平均 +4.2%、中位 +0.5%；
+    同樣恐慌日不看營收全部買：+6.1%／-2.6%。紙上紀錄由網站保存的近一年行情回推計算。"""
+    ind, rh = _panic_rev()
+    fs = json.loads(FIRST_SEEN.read_text(encoding='utf-8')) if FIRST_SEEN.is_file() else {}
+    dpos = {d: i for i, d in enumerate(days)}
+    D = len(days)
+    dt = [datetime.strptime(d, '%Y-%m-%d').date() for d in days]
+    rev_cache = {}
+
+    def rev_ok(c, j):
+        d = dt[j]
+        key = (c, d.year, d.month, d.day >= 11)
+        if key in rev_cache:
+            return rev_cache[key]
+        h = rh.get(c, {})
+        m = _ym_add(d.year * 100 + d.month, -1 if d.day >= 11 else -2)
+        ok = False
+        for back in (0, 1, 2):  # 最新可用月份（75 天內）
+            mm = _ym_add(m, -back)
+            if mm not in h:
+                continue
+            avail = datetime(mm // 100 + (mm % 100 == 12), mm % 100 % 12 + 1, 11).date()
+            if (d - avail).days > 75:
+                break
+            seq = [h.get(_ym_add(mm, -k)) for k in range(12)]
+            if all(seq):
+                yo = [x[1] for x in seq[:6]]
+                ok = sum(yo[:3]) / 3 > sum(yo[3:6]) / 3 and seq[0][0] >= max(x[0] for x in seq)
+            break
+        rev_cache[key] = ok
+        return ok
+    S = {}
+    tot, above = [0] * D, [0] * D
+    for d in days:
+        for r in day_rows[d]:
+            if r['code'] in universe:
+                S.setdefault(r['code'], []).append(r)
+    feat = {}
+    for c, b in S.items():
+        try:
+            n = len(b)
+            cl = [float(x['close']) for x in b]
+            op = [f(x['open']) for x in b]
+            ref = [f(x['ref_price']) or (cl[i - 1] if i else cl[0]) for i, x in enumerate(b)]
+            fac = [1.0] * n
+            for i in range(n - 2, -1, -1):
+                g = ref[i + 1] / cl[i] if cl[i] else 1.0
+                fac[i] = fac[i + 1] * (g if 0.01 < g < 100 else 1.0)
+            ac = [cl[i] * fac[i] for i in range(n)]
+            ao = [(op[i] or 0) * fac[i] for i in range(n)]
+            vv = [float(x['close']) * float(x['volume']) for x in b]
+        except (TypeError, ValueError, ZeroDivisionError):
+            continue
+        f0 = fs.get(c)
+        el = [False] * n
+        for i in range(19, n):
+            j = dpos[b[i]['date']]
+            old = bool(f0) and (dt[j] - datetime.strptime(f0, '%Y-%m-%d').date()).days >= 375
+            if old and statistics.mean(vv[i - 19:i + 1]) >= PANIC_MIN_VALUE20:
+                el[i] = True
+                tot[j] += 1
+                above[j] += ac[i] > statistics.mean(ac[i - 19:i + 1])
+        feat[c] = (b, cl, op, ac, ao, vv, el)
+    br = [above[j] / tot[j] if tot[j] >= 300 else None for j in range(D)]
+    on = [x is not None and x < PANIC_TH for x in br]
+    sigs, opn, closed, watch = [], [], [], []
+    for c, (b, cl, op, ac, ao, vv, el) in feat.items():
+        n = len(b)
+        busy = -1
+        nm = eod.get(c, {}).get('Name', b[-1].get('name', ''))
+        for i in range(19, n):
+            j = dpos[b[i]['date']]
+            if not el[i] or not rev_ok(c, j):
+                continue
+            if i == n - 1 and b[i]['date'] == days[-1]:
+                val20 = statistics.mean(vv[i - 19:i + 1])
+                row = {'Code': c, 'Name': nm, 'Industry': ind.get(c, ''), 'Close': cl[i], 'Value20': round(val20 / 1e8, 2),
+                       'AboveMA20': ac[i] > statistics.mean(ac[i - 19:i + 1])}
+                watch.append(row)
+                if on[j]:
+                    sigs.append(dict(row, SkipAbove=round(cl[i] * 1.095, 2)))
+                continue
+            if not on[j] or i <= busy or i + 1 >= n or dpos[b[i + 1]['date']] != j + 1:
+                continue
+            e = i + 1
+            if not op[e] or op[e] / cl[i] - 1 >= 0.095:
+                continue
+            x = e + PANIC_HOLD
+            base = {'Code': c, 'Name': nm, 'Industry': ind.get(c, ''), 'Signal': b[i]['date'], 'Entry': b[e]['date'], 'EntryPx': op[e]}
+            if x < n:
+                closed.append(dict(base, Exit=b[x]['date'], Ret=round((ao[x] / ao[e] * (1 - PANIC_COST) - 1) * 100, 1)))
+                busy = x
+            else:
+                held = n - 1 - e
+                opn.append(dict(base, Last=cl[-1], Ret=round((ac[-1] / ao[e] - 1) * 100, 1), Held=held, SellTomorrow=held >= PANIC_HOLD - 1,
+                                DaysLeft=max(0, PANIC_HOLD - 1 - held)))
+                busy = n
+    for L in (sigs, watch):
+        L.sort(key=lambda x: -x['Value20'])
+    cnt = defaultdict(int)
+    k = 0
+    for r in sigs:  # 卡片原版：成交值大者優先、同產業最多 2 檔、最多 4 檔
+        r['CardPick'] = k < 4 and cnt[r['Industry']] < 2
+        if r['CardPick']:
+            cnt[r['Industry']] += 1
+            k += 1
+    rs = sorted(x['Ret'] for x in closed)
+    stat = {'N': len(rs), 'Win': round(100 * sum(v > 0 for v in rs) / len(rs)) if rs else None,
+            'Avg': round(statistics.mean(rs), 1) if rs else None, 'Median': round(statistics.median(rs), 1) if rs else None}
+    ors = [x['Ret'] for x in opn]
+    opn.sort(key=lambda x: (x['Entry'], x['Code']))
+    closed.sort(key=lambda x: (x['Exit'], x['Code']), reverse=True)
+    return {'AsOfDate': days[-1], 'Breadth': round(br[-1] * 100, 1) if br[-1] is not None else None, 'Threshold': PANIC_TH * 100,
+            'SwitchOn': bool(on[-1]), 'History': [[days[j], round(br[j] * 100, 1)] for j in range(max(0, D - 20), D) if br[j] is not None],
+            'OnDays': [days[j] for j in range(D) if on[j]][-60:],
+            'Count': len(sigs), 'Signals': sigs, 'WatchN': len(watch), 'Watch': watch[:10],
+            'Open': opn, 'OpenAvg': round(statistics.mean(ors), 1) if ors else None, 'Closed': closed[:30], 'Stats': stat,
+            'Rule': '站上 20 日線的股票（滿一年、20 日均成交值 ≥ 5,000 萬）低於 20% 才開；營收轉強＝近 3 月平均年增率高於前 3 個月且最新月營收創 12 個月新高（次月 11 日起用、75 天內有效）；隔天開盤買（開盤漲 ≥9.5% 放棄）；抱 60 個交易日隔天開盤賣',
+            'Backtest': {'Card': [[58, 12.2, 3.0], [52, 4.2, 0.5]], 'AllBuy': [[53, 6.1, 0.9], [38, -2.6, -5.1]], 'Plateau': '11/12', 'Events': '13/18'},
+            'Note': '紙上追蹤，不併入網站組合。平均報酬靠少數大漲股，一般一筆賺得不多；2025–26 明顯變弱。卡片原版資金配置（10 萬、4 檔、回落 20% 永久停止）回測年化僅 6.4%、2024 後不再交易，不建議照用。'}
+
+
 # ---------- 主程式 ----------
 
 def main(argv=None):
@@ -719,7 +869,7 @@ def main(argv=None):
         prev = json.loads(OUT_JSON.read_text(encoding='utf-8'))
         if prev.get('AsOfDate') == target and prev.get('Data', {}).get('RollingRange', [None, None])[1] == roll_last:
             dr = None
-            for out, fn in ((CRASH_OUT, crash_lu_watch), (SECTOR_OUT, sector_watch)):  # 只補產生缺少的觀察檔，其他檔案不動
+            for out, fn in ((CRASH_OUT, crash_lu_watch), (SECTOR_OUT, sector_watch), (PANIC_OUT, panic_watch)):  # 只補產生缺少的觀察檔，其他檔案不動
                 cw = json.loads(out.read_text(encoding='utf-8')) if out.is_file() else {}
                 if cw.get('AsOfDate') != target:
                     dr = dr or {d: read_day(ROLL / f'{d}.csv.gz') for d in roll_days}
@@ -808,6 +958,7 @@ def main(argv=None):
     writes[DAYTRADE_OUT] = (json.dumps(daytrade_watch(days, day_rows, universe, eod), ensure_ascii=False, indent=1) + '\n').encode('utf-8')
     writes[CRASH_OUT] = (json.dumps(crash_lu_watch(days, day_rows, universe, eod), ensure_ascii=False, indent=1) + '\n').encode('utf-8')
     writes[SECTOR_OUT] = (json.dumps(sector_watch(days, day_rows, universe, eod), ensure_ascii=False, indent=1) + '\n').encode('utf-8')
+    writes[PANIC_OUT] = (json.dumps(panic_watch(days, day_rows, universe, eod), ensure_ascii=False, indent=1) + '\n').encode('utf-8')
     if target in fetched:  # 只在取得新的官方交易日時更新首頁行情檔
         writes[EOD_OUT] = (json.dumps(eod_payload(target, list(fetched[target].values())), ensure_ascii=False, indent=1) + '\n').encode('utf-8')
     for p, content in writes.items():

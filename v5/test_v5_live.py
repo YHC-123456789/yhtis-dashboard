@@ -59,6 +59,9 @@ def verify(root=ROOT):
     sw = json.loads((root / 'v5/sector_watch.json').read_text(encoding='utf-8'))
     if sw['AsOfDate'] != rep['AsOfDate'] or sw['Count'] != len(sw['Industries']) or sw['Count'] < 10:
         fail('產業強弱排名日期或產業數異常')
+    pw = json.loads((root / 'v5/panic_watch.json').read_text(encoding='utf-8'))
+    if pw['AsOfDate'] != rep['AsOfDate'] or pw['Count'] != len(pw['Signals']) or (pw['Count'] and not pw['SwitchOn']):
+        fail('恐慌規則卡日期、筆數或開關異常')
     sc = json.loads((root / 'v5/scores_latest.json').read_text(encoding='utf-8'))
     if sc['AsOfDate'] != rep['AsOfDate'] or sc['Status'] != rep['Status']:
         fail('全市場分數檔與 V5 不一致')
