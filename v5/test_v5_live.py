@@ -62,6 +62,9 @@ def verify(root=ROOT):
     pw = json.loads((root / 'v5/panic_watch.json').read_text(encoding='utf-8'))
     if pw['AsOfDate'] != rep['AsOfDate'] or pw['Count'] != len(pw['Signals']) or (pw['Count'] and not pw['SwitchOn']):
         fail('恐慌規則卡日期、筆數或開關異常')
+    rw = json.loads((root / 'v5/rule_watch.json').read_text(encoding='utf-8'))
+    if rw['AsOfDate'] != rep['AsOfDate'] or len(rw['Rules']) != 3 or rw['Count'] != sum(r['Count'] for r in rw['Rules']) or any(len(r['Open']) > 10 for r in rw['Rules']):
+        fail('起漲規則日期、筆數或持股數異常')
     sc = json.loads((root / 'v5/scores_latest.json').read_text(encoding='utf-8'))
     if sc['AsOfDate'] != rep['AsOfDate'] or sc['Status'] != rep['Status']:
         fail('全市場分數檔與 V5 不一致')

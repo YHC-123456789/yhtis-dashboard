@@ -900,6 +900,204 @@ def panic_watch(days, day_rows, universe, eod):
             'Note': '紙上追蹤，不併入網站組合。平均報酬靠少數大漲股，一般一筆賺得不多；2025–26 明顯變弱。卡片原版資金配置（10 萬、4 檔、回落 20% 永久停止）回測年化僅 6.4%、2024 後不再交易，不建議照用。'}
 
 
+RULE_OUT = ROOT / 'v5/rule_watch.json'
+RULE_HOLD, RULE_SLOTS, RULE_MIN_VALUE20, RULE_COST = 40, 10, 2e7, 0.00785
+RULES = [
+    {'Key': 'R1', 'Title': '🏔️ 強勢整理', 'Rule': '接近 52 週高（全市場前 20%）＋ 20 日振幅最小 20% ＋ 多頭排列（收盤＞20＞60＞120 日線）',
+     'Backtest': '2008–17 年化 15.4%／回撤 -22%｜2018–22 16.6%／-28%｜2023–26 23.0%／-24%（只買營收轉強的：2018–22 17.6%／-19%、2023–26 27.9%／-29%）'},
+    {'Key': 'R2', 'Title': '🧲 恐慌撿強勢股', 'Rule': '大盤恐慌（站上 20 日線的股票 < 30%）時，60 日漲幅前 20% 但 20 日漲幅後 20% 的股票（長期強、最近被錯殺）',
+     'Backtest': '2008–17 年化 21.1%／回撤 -28%｜2018–22 17.7%／-40%｜2023–26 26.5%／-41%；只在大盤恐慌時出現，平時空手'},
+    {'Key': 'R3', 'Title': '🤫 量縮多頭＋營收轉強', 'Rule': '多頭排列 ＋ 5 日量比最小 20%（量縮）＋ 當日漲幅最小 20% ＋ 營收轉強（近 3 月年增平均高於前 3 月、營收創 12 個月新高）',
+     'Backtest': '2018–22 年化 29.1%／回撤 -18%｜2023–26 24.2%／-42%（營收資料只有 2018 起；平均只持有約 2～3 檔，較集中）'},
+]
+
+
+def _rev_checker(rh, dt):
+    cache = {}
+
+    def ok_(c, j):
+        d = dt[j]
+        key = (c, d.year, d.month, d.day >= 11)
+        if key in cache:
+            return cache[key]
+        h = rh.get(c, {})
+        m = _ym_add(d.year * 100 + d.month, -1 if d.day >= 11 else -2)
+        ok = False
+        for back in (0, 1, 2):
+            mm = _ym_add(m, -back)
+            if mm not in h:
+                continue
+            avail = datetime(mm // 100 + (mm % 100 == 12), mm % 100 % 12 + 1, 11).date()
+            if (d - avail).days > 75:
+                break
+            seq = [h.get(_ym_add(mm, -k)) for k in range(12)]
+            if all(seq):
+                yo = [x[1] for x in seq[:6]]
+                ok = sum(yo[:3]) / 3 > sum(yo[3:6]) / 3 and seq[0][0] >= max(x[0] for x in seq)
+            break
+        cache[key] = ok
+        return ok
+    return ok_
+
+
+def _pct_rank(vals):
+    """{code: value} → {code: 百分位 (0,1]}（同 pandas rank(pct=True) 平均名次）。"""
+    items = sorted(vals.items(), key=lambda x: x[1])
+    n = len(items)
+    out, i = {}, 0
+    while i < n:
+        k = i
+        while k + 1 < n and items[k + 1][1] == items[i][1]:
+            k += 1
+        r = (i + k + 2) / 2 / n
+        for t in range(i, k + 1):
+            out[items[t][0]] = r
+        i = k + 1
+    return out
+
+
+def rule_watch(days, day_rows, universe, eod):
+    """起漲規則（紙上追蹤）：本機 rule_lab.py 以 2008–2017 搜尋、2018–22／2023–26 檢驗都年化 ≥10% 的規則中挑 3 條。
+    排名都在「20 日均成交值 ≥ 2,000 萬、上市櫃滿一年」的股票中計算；隔天開盤買（開盤漲 ≥9.5% 放棄）、最多 10 檔、先買成交值大的、
+    抱 40 個交易日隔天開盤賣、每筆扣 0.785%。紙上紀錄由網站保存的近一年行情回推（52 週高需約 200 天資料，所以 R1 紀錄較短）。"""
+    ind, rh = _panic_rev()
+    fs = json.loads(FIRST_SEEN.read_text(encoding='utf-8')) if FIRST_SEEN.is_file() else {}
+    D = len(days)
+    dpos = {d: i for i, d in enumerate(days)}
+    dt = [datetime.strptime(d, '%Y-%m-%d').date() for d in days]
+    rev_ok = _rev_checker(rh, dt)
+    S = defaultdict(list)
+    for d in days:
+        for r in day_rows[d]:
+            if r['code'] in universe:
+                S[r['code']].append(r)
+    F = defaultdict(dict)      # j -> code -> 特徵
+    PX = {}                    # code -> (全域日 → (還原開, 還原收, 原始開, 原始收))
+    for c, b in S.items():
+        try:
+            n = len(b)
+            cl = [float(x['close']) for x in b]
+            op = [f(x['open']) for x in b]
+            ref = [f(x['ref_price']) or (cl[i - 1] if i else cl[0]) for i, x in enumerate(b)]
+            vol = [float(x['volume']) for x in b]
+        except (TypeError, ValueError):
+            continue
+        fac = [1.0] * n
+        for i in range(n - 2, -1, -1):
+            g = ref[i + 1] / cl[i] if cl[i] else 1.0
+            fac[i] = fac[i + 1] * (g if 0.01 < g < 100 else 1.0)
+        ac = [cl[i] * fac[i] for i in range(n)]
+        ao = [(op[i] or 0) * fac[i] for i in range(n)]
+        vv = [cl[i] * vol[i] for i in range(n)]
+        PX[c] = {dpos[b[i]['date']]: (ao[i], ac[i], op[i], cl[i]) for i in range(n)}
+        pa, pv, pw = [0.0], [0.0], [0.0]
+        for i in range(n):
+            pa.append(pa[-1] + ac[i]); pv.append(pv[-1] + vol[i]); pw.append(pw[-1] + vv[i])
+        m_ = lambda P, i, k: (P[i + 1] - P[i + 1 - k]) / k
+        f0 = fs.get(c)
+        for i in range(19, n):
+            j = dpos[b[i]['date']]
+            if not f0 or (dt[j] - datetime.strptime(f0, '%Y-%m-%d').date()).days < 365:
+                continue
+            val20 = m_(pw, i, 20)
+            if val20 < RULE_MIN_VALUE20:
+                continue
+            x = {'val20': val20, 'ac': ac[i], 'above20': ac[i] > m_(pa, i, 20), 'r20': ac[i] / ac[i - 20] - 1 if ac[i - 20] else None,
+                 'rng20': max(ac[i - 19:i + 1]) / min(ac[i - 19:i + 1]) - 1, 'dret': ac[i] / ac[i - 1] - 1 if ac[i - 1] else None}
+            if i >= 59:
+                x['r60'] = ac[i] / ac[i - 60] - 1 if ac[i - 60] else None
+                v60 = m_(pv, i, 60)
+                x['vr5'] = m_(pv, i, 5) / v60 if v60 else None
+            if i >= 119:
+                x['bull'] = ac[i] > m_(pa, i, 20) > m_(pa, i, 60) > m_(pa, i, 120)
+            if i >= 199:
+                x['hi52'] = ac[i] / max(ac[max(0, i - 251):i + 1])
+            F[j][c] = x
+    br, RK = [None] * D, [None] * D
+    for j in range(D):
+        fj = F.get(j, {})
+        if len(fj) >= 300:
+            br[j] = sum(1 for x in fj.values() if x['above20']) / len(fj)
+        RK[j] = {k: _pct_rank({c: x[k] for c, x in fj.items() if x.get(k) is not None}) for k in ('r20', 'r60', 'hi52', 'rng20', 'vr5', 'dret')}
+    rules = []
+    for R in RULES:
+        sig = [[] for _ in range(D)]
+        first = None
+        for j in range(D):
+            fj, rk = F.get(j, {}), RK[j]
+            ready = {'R1': bool(rk['hi52']), 'R2': br[j] is not None and bool(rk['r60']), 'R3': bool(rk['vr5']) and any('bull' in x for x in fj.values())}[R['Key']]
+            if not ready:
+                continue
+            first = first if first is not None else j
+            for c, x in fj.items():
+                if R['Key'] == 'R1':
+                    hit = rk['hi52'].get(c, 0) >= 0.8 and rk['rng20'].get(c, 1) <= 0.2 and x.get('bull')
+                elif R['Key'] == 'R2':
+                    hit = br[j] < 0.3 and rk['r60'].get(c, 0) >= 0.8 and rk['r20'].get(c, 1) <= 0.2
+                else:
+                    hit = x.get('bull') and rk['vr5'].get(c, 1) <= 0.2 and rk['dret'].get(c, 1) <= 0.2 and rev_ok(c, j)
+                if hit:
+                    sig[j].append(c)
+            sig[j].sort(key=lambda c: -fj[c]['val20'])
+        # 紙上資金模擬（同 port_lab.py）
+        cash, pos, closed, curve = 1.0, [], [], []
+        for j in range(first if first is not None else D, D):
+            keep = []
+            for p in pos:
+                if j - p['j'] >= RULE_HOLD:
+                    px = PX[p['Code']].get(j, (None, None, None, None))
+                    sell = px[0] if px[0] else PX[p['Code']].get(j - 1, (0, p['px'], 0, 0))[1]
+                    cash += p['u'] * sell * (1 - RULE_COST)
+                    closed.append({'Code': p['Code'], 'Name': p['Name'], 'Entry': days[p['j']], 'Exit': days[j], 'Ret': round((sell * (1 - RULE_COST) / p['px'] - 1) * 100, 1)})
+                else:
+                    keep.append(p)
+            pos = keep
+            if j > (first or 0) and len(pos) < RULE_SLOTS:
+                held = {p['Code'] for p in pos}
+                tot = cash + sum(p['u'] * PX[p['Code']].get(j - 1, PX[p['Code']].get(p['j']))[1] for p in pos)
+                for c in sig[j - 1]:
+                    if len(pos) >= RULE_SLOTS:
+                        break
+                    px = PX[c].get(j)
+                    prev = PX[c].get(j - 1)
+                    if c in held or not px or not px[0] or not prev or not px[2] or px[2] / prev[3] - 1 >= 0.095:
+                        continue
+                    amt = min(tot / RULE_SLOTS, cash)
+                    if amt < tot / RULE_SLOTS * 0.5:
+                        break
+                    pos.append({'Code': c, 'Name': eod.get(c, {}).get('Name', ''), 'j': j, 'px': px[0], 'u': amt / px[0], 'raw': px[2]})
+                    cash -= amt
+            mv = 0.0
+            for p in pos:
+                q = PX[p['Code']].get(j)
+                last = q[1] if q else PX[p['Code']].get(max(k for k in PX[p['Code']] if k <= j))[1]
+                mv += p['u'] * last
+            curve.append(cash + mv)
+        last_j = D - 1
+        opn = []
+        for p in pos:
+            q = PX[p['Code']].get(last_j)
+            held_n = last_j - p['j']
+            opn.append({'Code': p['Code'], 'Name': p['Name'], 'Entry': days[p['j']], 'EntryPx': p['raw'],
+                        'Ret': round(((q[1] if q else p['px']) / p['px'] - 1) * 100, 1), 'Held': held_n,
+                        'SellTomorrow': held_n >= RULE_HOLD - 1, 'DaysLeft': max(0, RULE_HOLD - 1 - held_n)})
+        fj = F.get(last_j, {})
+        today = [{'Code': c, 'Name': eod.get(c, {}).get('Name', ''), 'Industry': ind.get(c, ''), 'Close': PX[c][last_j][3],
+                  'Value20': round(fj[c]['val20'] / 1e8, 2), 'SkipAbove': round(PX[c][last_j][3] * 1.095, 2),
+                  'Rev': bool(rev_ok(c, last_j)), 'Held': c in {p['Code'] for p in pos}} for c in sig[last_j]]
+        rs = [x['Ret'] for x in closed]
+        rules.append(dict(R, Count=len(today), Signals=today[:15], FreeSlots=RULE_SLOTS - len(opn), Open=sorted(opn, key=lambda x: (x['Entry'], x['Code'])),
+                          OpenAvg=round(statistics.mean([x['Ret'] for x in opn]), 1) if opn else None,
+                          Closed=sorted(closed, key=lambda x: (x['Exit'], x['Code']), reverse=True)[:30],
+                          Stats={'N': len(rs), 'Win': round(100 * sum(v > 0 for v in rs) / len(rs)) if rs else None,
+                                 'Avg': round(statistics.mean(rs), 1) if rs else None},
+                          Since=days[first] if first is not None else None, PaperRet=round((curve[-1] - 1) * 100, 1) if curve else None,
+                          SignalDays=sum(1 for j in range(D) if sig[j])))
+    return {'AsOfDate': days[-1], 'Breadth': round(br[-1] * 100, 1) if br[-1] is not None else None, 'Count': sum(r['Count'] for r in rules), 'Rules': rules,
+            'Method': '全部只用當天收盤前已知的資料；排名在 20 日均成交值 ≥ 2,000 萬、上市櫃滿一年的股票中計算。隔天開盤買（開盤漲 ≥9.5% 放棄）、最多 10 檔、每檔買進時資金 10%、訊號多時先買成交值大的、抱 40 個交易日隔天開盤賣、每筆扣 0.785%。',
+            'Note': '紙上追蹤，不併入網站組合（加進網站組合測試過，回撤沒有變小）。回測最大回撤多在 -25%～-45%，可能連續虧好幾個月；規則挑選時已用沒看過的資料檢驗，但不保證未來。'}
+
+
 # ---------- 主程式 ----------
 
 def main(argv=None):
@@ -933,7 +1131,7 @@ def main(argv=None):
         prev = json.loads(OUT_JSON.read_text(encoding='utf-8'))
         if prev.get('AsOfDate') == target and prev.get('Data', {}).get('RollingRange', [None, None])[1] == roll_last:
             dr = None
-            for out, fn in ((CRASH_OUT, crash_lu_watch), (SECTOR_OUT, sector_watch), (PANIC_OUT, panic_watch)):  # 只補產生缺少的觀察檔，其他檔案不動
+            for out, fn in ((CRASH_OUT, crash_lu_watch), (SECTOR_OUT, sector_watch), (PANIC_OUT, panic_watch), (RULE_OUT, rule_watch)):  # 只補產生缺少的觀察檔，其他檔案不動
                 cw = json.loads(out.read_text(encoding='utf-8')) if out.is_file() else {}
                 if cw.get('AsOfDate') != target:
                     dr = dr or {d: read_day(ROLL / f'{d}.csv.gz') for d in roll_days}
@@ -1023,6 +1221,7 @@ def main(argv=None):
     writes[CRASH_OUT] = (json.dumps(crash_lu_watch(days, day_rows, universe, eod), ensure_ascii=False, indent=1) + '\n').encode('utf-8')
     writes[SECTOR_OUT] = (json.dumps(sector_watch(days, day_rows, universe, eod), ensure_ascii=False, indent=1) + '\n').encode('utf-8')
     writes[PANIC_OUT] = (json.dumps(panic_watch(days, day_rows, universe, eod), ensure_ascii=False, indent=1) + '\n').encode('utf-8')
+    writes[RULE_OUT] = (json.dumps(rule_watch(days, day_rows, universe, eod), ensure_ascii=False, indent=1) + '\n').encode('utf-8')
     if target in fetched:  # 只在取得新的官方交易日時更新首頁行情檔
         writes[EOD_OUT] = (json.dumps(eod_payload(target, list(fetched[target].values())), ensure_ascii=False, indent=1) + '\n').encode('utf-8')
     for p, content in writes.items():

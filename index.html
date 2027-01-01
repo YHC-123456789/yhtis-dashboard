@@ -752,7 +752,10 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
   // 今日買進：只看三大策略（飆股、穩健、估值）的買進訊號
   const core=S.filter(x=>['bw','picks','val'].includes(x.k));const bmap=new Map();
   core.forEach(x=>x.buy.forEach(b=>{if(!bmap.has(b.c))bmap.set(b.c,{n:b.n,by:[],k:[]});const o=bmap.get(b.c);o.by.push(x.t.replace(/^\S+\s/,''));o.k.push(x.k);}));
-  const inAny=(c,skip)=>S.filter(x=>!skip.includes(x.k)&&x.top.concat(x.buy).some(y=>y.c===c)).map(x=>x.t.replace(/^\S+\s/,''));
+  const RHIT=new Map();const addHit=(c,t)=>{if(!RHIT.has(c))RHIT.set(c,[]);if(!RHIT.get(c).includes(t))RHIT.get(c).push(t);};
+  ((window.YHTIS_RULE||{}).Rules||[]).forEach(R=>(R.Signals||[]).forEach(x=>addHit(x.Code,R.Title.replace(/^\S+\s/,''))));
+  ((window.YHTIS_PANIC||{}).Signals||[]).forEach(x=>addHit(x.Code,'恐慌＋營收轉強'));((window.YHTIS_CRASH||{}).Signals||[]).forEach(x=>addHit(x.Code,'大跌後漲停'));
+  const inAny=(c,skip)=>S.filter(x=>!skip.includes(x.k)&&x.top.concat(x.buy).some(y=>y.c===c)).map(x=>x.t.replace(/^\S+\s/,'')).concat(RHIT.get(c)||[]);
   const strong=[],good=[];
   bmap.forEach((o,c)=>{const also=inAny(c,o.k);const r={c,n:o.n,by:o.by,also,stop:o.k.includes('picks')?0.92:0.80};(o.by.length>=2||also.length>=1?strong:good).push(r);});
   const brow=r=>{const q=st[r.c]||{};const cl=q.Close!=null?+q.Close:null;
@@ -760,7 +763,7 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
     '<td>明天開盤買<br><span class="minor">參考收盤 '+(cl!=null?e(cl):'—')+'</span></td><td><b>'+(cl!=null?(cl*r.stop).toFixed(2):'—')+'</b><br><span class="minor">'+(r.stop===0.92?'跌 8% 停損':'回落 20% 出場')+'</span></td></tr>';};
   const btab=(arr)=>'<div class="table-wrap"><table><thead><tr><th>股票</th><th>買進</th><th>停損／出場</th></tr></thead><tbody>'+arr.map(brow).join('')+'</tbody></table></div>';
   const buyBox=(!strong.length&&!good.length)?'<div class="ov-buy"><h3 style="margin:0 0 4px">✅ 今天沒有新的買進訊號</h3><p style="margin:0">手上持股照規則續抱，不用動作。</p><p class="minor" style="margin:6px 0 0;font-size:12px">有訊號時這裡會列出「🔴 強烈建議買入」與「🟡 值得買入」，附買進與停損價（只看 🚀飆股、🛡️穩健、💎估值三大策略）。</p></div>':'<div class="ov-buy">'+
-   '<div class="strong"><h3>🔴 強烈建議買入（'+strong.length+'）</h3>'+(strong.length?btab(strong):'<p class="minor" style="margin:0">今天沒有。</p>')+'<p class="minor" style="margin:4px 0 0;font-size:12px">今天有買進訊號，而且同時被其他策略選中。</p></div>'+
+   '<div class="strong"><h3>🔴 強烈建議買入（'+strong.length+'）</h3>'+(strong.length?btab(strong):'<p class="minor" style="margin:0">今天沒有。</p>')+'<p class="minor" style="margin:4px 0 0;font-size:12px">今天有買進訊號，而且同時被其他策略或規則選中。</p></div>'+
    '<div class="good"><h3>🟡 值得買入（'+good.length+'）</h3>'+(good.length?btab(good):'<p class="minor" style="margin:0">今天沒有。</p>')+'<p class="minor" style="margin:4px 0 0;font-size:12px">單一策略今天的買進訊號。</p></div>'+
    '<p class="minor" style="margin:8px 0 0;font-size:12px">只列三大策略（🚀飆股、🛡️穩健、💎估值）。停損價以今天收盤估算，實際以買進價計算。回測不保證未來。</p></div>';
   // 持有中獲利 ≥10%（三大策略的紙上追蹤）
@@ -852,12 +855,37 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
           const v=pp.AvgRet??0;judge=T.length<10?'<span class="minor">樣本不足 10 筆，先觀察</span>':v<q[0]?'🟡 低於預期':v>q[2]?'🔵 優於預期':'🟢 正常範圍';}}}
     const hs=h?'<b>'+e(h.Status)+'</b><div class="minor" style="font-size:12px">近 3 月 '+(h.Recent&&h.Recent['3M']?((h.Recent['3M'].Ret>=0?'+':'')+h.Recent['3M'].Ret+'%（第 '+Math.round(h.Recent['3M'].Pctl)+' 百分位）'):'—')+'・回撤 '+h.DD+'%／最大 '+h.MaxDD+'%</div>':'<span class="minor">等待上傳</span>';
     return '<tr><td><b>'+t+'</b></td><td>'+live+'</td><td>'+rng+'</td><td>'+judge+'</td><td>'+hs+'</td></tr>';}).join('');
+  // 起漲規則（紙上追蹤；GitHub Actions 每天收盤後產生 v5/rule_watch.json）
+  const RW=window.YHTIS_RULE||null;let ruleBox='';
+  const coreSet=new Set();S.filter(x=>['bw','picks','val'].includes(x.k)).forEach(x=>x.top.concat(x.buy).forEach(y=>coreSet.add(y.c)));
+  if(RW){const pc=v=>v==null?'—':'<b style="color:'+(v>=0?'#d92d20':'#079455')+'">'+(v>=0?'+':'')+(+v).toFixed(1)+'%</b>';
+   const nmb=x=>'<button type="button" class="nm" data-c="'+e(x.Code)+'">'+e(x.Code+' '+x.Name)+'</button>';
+   ruleBox='<div class="ov-buy" id="ov-rule" style="border-color:#0086c9;scroll-margin-top:70px"><h3 style="margin:0 0 6px;color:#026aa2">🔬 起漲規則（紙上追蹤）</h3><p class="minor" style="margin:0 0 6px;font-size:12px">'+e(RW.Method)+'</p>'+
+    RW.Rules.map(R=>{const sg=R.Signals||[],op=R.Open||[],stt=R.Stats||{};const sell=op.filter(x=>x.SellTomorrow);
+     return '<div style="border-top:1px solid #e4e7ec;padding-top:8px;margin-top:8px"><h4 style="margin:0 0 4px">'+e(R.Title)+'　<span class="minor" style="font-weight:400;font-size:12px">'+e(R.Rule)+'</span></h4>'+
+      '<p class="minor" style="margin:0 0 4px;font-size:12px">回測：'+e(R.Backtest)+'</p>'+
+      (sg.length?'<div class="table-wrap"><table><thead><tr><th>今天符合（'+R.Count+'）</th><th>收盤</th><th>20 日均成交值</th><th>備註</th></tr></thead><tbody>'+sg.slice(0,10).map(x=>
+       '<tr><td>'+nmb(x)+'<div class="minor" style="font-size:12px">'+e(x.Industry||'')+'</div></td><td>'+e(x.Close)+'<div class="minor" style="font-size:12px">開盤 ≥ '+e(x.SkipAbove)+' 放棄</div></td><td>'+e(x.Value20)+' 億</td><td>'+(x.Held?'持有中':'')+(x.Rev?' 營收轉強':'')+(coreSet.has(x.Code)?' ⭐三大策略也有':'')+'</td></tr>').join('')+'</tbody></table></div>':'<p class="minor" style="margin:0 0 4px">今天沒有符合的股票。</p>')+
+      '<p style="margin:4px 0 0;font-size:13px">📌 紙上持有 '+op.length+'／10 檔・平均 '+pc(R.OpenAvg)+(sell.length?'・<b style="color:#b42318">明天開盤賣 '+sell.length+' 筆</b>':'')+'・已出場 '+(stt.N||0)+' 筆'+(stt.N?'（上漲 '+stt.Win+'%・平均 '+pc(stt.Avg)+'）':'')+'・'+(R.Since?e(R.Since)+' 起紙上資金 '+pc(R.PaperRet):'資料累積中')+'</p>'+
+      (op.length?'<details><summary style="cursor:pointer;font-size:13px">展開持有明細</summary><div class="table-wrap"><table><thead><tr><th>股票</th><th>報酬</th><th>出場</th></tr></thead><tbody>'+op.map(x=>'<tr><td>'+nmb(x)+'<div class="minor" style="font-size:12px">'+e(x.Entry)+' 買進 '+e(x.EntryPx)+'・已抱 '+e(x.Held)+' 日</div></td><td>'+pc(x.Ret)+'</td><td>'+(x.SellTomorrow?'<b style="color:#b42318">明天開盤賣</b>':'再抱 '+e(x.DaysLeft)+' 日')+'</td></tr>').join('')+'</tbody></table></div></details>':'')+'</div>';}).join('')+
+    '<p class="minor" style="margin:8px 0 0;font-size:12px">⚠ '+e(RW.Note)+'</p></div>';}
+  // 各組今日買點：把每個規則「明天真的會買」的股票挑出來（依規則的名額與優先順序）
+  const PK=new Map();const addPk=(x,g,rank)=>{if(!PK.has(x.Code))PK.set(x.Code,{c:x.Code,n:x.Name,g:[],skip:x.SkipAbove,cl:x.Close,r:rank});const o=PK.get(x.Code);o.g.push(g);o.r=Math.min(o.r,rank);};
+  if(CW)(CW.Signals||[]).filter(x=>x.Slot).forEach((x,i)=>addPk(x,'🛟大跌後漲停',i));
+  if(PW&&PW.SwitchOn)(PW.Signals||[]).filter(x=>x.CardPick).forEach((x,i)=>addPk(x,'😱恐慌＋營收',i));
+  if(RW)RW.Rules.forEach(R=>(R.Signals||[]).filter(x=>!x.Held).slice(0,Math.min(3,R.FreeSlots)).forEach((x,i)=>addPk(x,R.Title,i)));
+  const pks=[...PK.values()].map(o=>Object.assign(o,{best:o.g.length>=2||coreSet.has(o.c)})).sort((a,b)=>(b.best-a.best)||(b.g.length-a.g.length)||(a.r-b.r));
+  const pkRow=o=>'<tr><td><button type="button" class="nm" data-c="'+e(o.c)+'">'+e(o.c+' '+o.n)+'</button>'+(o.best?' <b style="color:#d92d20">⭐ 最佳買點</b>':'')+'<div class="minor" style="font-size:12px">'+e(o.g.join('・'))+(coreSet.has(o.c)?'・也在三大策略名單':'')+'</div></td><td>明天開盤買<br><span class="minor">參考收盤 '+e(o.cl??'—')+'</span></td><td>'+(o.skip?'開盤 ≥ '+e(o.skip)+' 放棄':'—')+'</td></tr>';
+  const pickBox='<div class="ov-buy" style="border-color:#0086c9"><h3 style="margin:0 0 4px;color:#026aa2">🎯 各組今日買點（紙上追蹤規則）</h3>'+
+   (pks.length?'<div class="table-wrap"><table><thead><tr><th>股票</th><th>買進</th><th>放棄條件</th></tr></thead><tbody>'+pks.slice(0,12).map(pkRow).join('')+'</tbody></table></div>':'<p class="minor" style="margin:0">今天各組都沒有新的買點。</p>')+
+   '<p class="minor" style="margin:6px 0 0;font-size:12px">⭐ 最佳買點＝同時被 2 組以上選中，或也在三大策略名單。每組只列明天照規則真的會買的（依名額與成交值順序，每組最多 3 檔）。這些規則都是紙上追蹤，不併入網站組合；出場規則見各組詳情。</p></div>';
   const chkBox='<div class="ov-buy" style="border-color:#0e9384"><h3 style="margin:0 0 6px;color:#107569">🧪 實戰驗證</h3><div class="table-wrap"><table><thead><tr><th>策略</th><th>紙上實戰</th><th>回測同期間正常範圍</th><th>實戰判定</th><th>每月健檢</th></tr></thead><tbody>'+chkRows+'</tbody></table></div>'+
    '<p class="minor" style="margin:6px 0 0;font-size:12px">紙上實戰＝網站每天自動記錄的買進訊號，照規則模擬持有，不是真實下單。正常範圍＝回測中持有相同天數的 10%～90% 報酬區間；實戰平均落在區間內代表策略照預期運作，連續低於區間要提高警覺。每月健檢'+(HL?'資料到 '+e(HL.AsOf)+'；資金分配：'+(HL.Alloc&&HL.Alloc.Better?'✅ 建議改用「'+e(HL.Alloc.Pick)+'」':'現行最好，不改'):'尚未上傳')+'。</p></div>';
   c.innerHTML='<div class="toolrow"><h2 style="margin:0">📋 今日總覽｜'+e(I.AsOfDate||'')+' 收盤後</h2><span class="badge verified">年化＝2020–26 前推驗證、含成本滑價</span></div>'+
    '<div class="ov-mk"><span>市場狀態 <b>'+e(M.State||T.Zone||'—')+'</b></span><span>站上 20 日線 <b>'+(T.AboveMA20Pct??M.AboveMA20Pct??'—')+'%</b></span><span>上漲 '+e(M.Up??'—')+'／下跌 '+e(M.Down??'—')+'</span><span>漲停 '+e(M.LimitUp??'—')+' 檔</span></div>'+
    (PW?'<button type="button" class="ov-jump" onclick="var t=document.getElementById(\'ov-panic\');if(t)t.scrollIntoView({behavior:\'smooth\'})" style="display:block;width:100%;text-align:left;margin:8px 0 10px;padding:10px 14px;border:2px solid #7a5af8;border-radius:10px;background:#f4f3ff;color:#5925dc;font-size:15px;font-weight:700;cursor:pointer">😱 恐慌＋營收轉強：'+(PW.SwitchOn?'🟢 開・明天可買 '+(PW.Signals||[]).length+' 檔':'⚪ 關')+'・紙上持有 '+(PW.Open||[]).length+' 筆'+((PW.Open||[]).some(x=>x.SellTomorrow)?'・<span style="color:#b42318">明天要賣 '+(PW.Open||[]).filter(x=>x.SellTomorrow).length+' 筆</span>':'')+'　<span style="float:right">看詳情 ↓</span></button>':'')+
-   buyBox+grpBox+winBox+upBox+crashBox+panBox+secBox+chkBox+'<details class="ov-more"><summary>📂 展開：各策略詳情、資金配置、暴力美學組合、多策略重疊</summary>'+brutal+book+'<div id="ov-grid">'+tiles+darkTile+'</div>'+
+   (RW?'<button type="button" class="ov-jump" onclick="var t=document.getElementById(\'ov-rule\');if(t)t.scrollIntoView({behavior:\'smooth\'})" style="display:block;width:100%;text-align:left;margin:0 0 10px;padding:10px 14px;border:2px solid #0086c9;border-radius:10px;background:#f0f9ff;color:#026aa2;font-size:15px;font-weight:700;cursor:pointer">🔬 起漲規則：'+RW.Rules.map(R=>e(R.Title.replace(/^\S+\s/,''))+' '+R.Count+' 檔').join('・')+'　<span style="float:right">看詳情 ↓</span></button>':'')+
+   buyBox+pickBox+grpBox+winBox+upBox+crashBox+panBox+ruleBox+secBox+chkBox+'<details class="ov-more"><summary>📂 展開：各策略詳情、資金配置、暴力美學組合、多策略重疊</summary>'+brutal+book+'<div id="ov-grid">'+tiles+darkTile+'</div>'+
    '<div id="ov-multi" style="margin-top:18px"><h3 style="font-size:16px;margin:0 0 4px">⭐ 同時被多個策略選中</h3><p class="minor" style="margin:0 0 6px">各策略名單互相重疊的股票，可優先觀察（未另做回測）。</p>'+
    (mrow?'<div class="table-wrap"><table><thead><tr><th>股票</th><th>策略數</th><th>收盤</th><th>哪些策略</th></tr></thead><tbody>'+mrow+'</tbody></table></div>':'<p class="minor">今天沒有重疊的股票。</p>')+'</div>'+
    '<div class="ov-ref">參考用、不建議照做：多因子（前推僅 12%）、短期隔日沖（虧損）、5 日極短線（144 組全虧，未上線）。點股票名稱看個股分析。</div></details>';
@@ -865,6 +893,7 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
  window.YHTIS_OV=render;
  try{fetch('./v5/backtest/alloc.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.Weights){window.YHTIS_ALLOC=j;render();}}).catch(()=>{});}catch(e){}
   try{fetch('./v5/sector_watch.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.AsOfDate){window.YHTIS_SECTOR=j;render();}}).catch(()=>{});}catch(e){}
+  try{fetch('./v5/rule_watch.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.AsOfDate){window.YHTIS_RULE=j;render();}}).catch(()=>{});}catch(e){}
   try{fetch('./v5/panic_watch.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.AsOfDate){window.YHTIS_PANIC=j;render();}}).catch(()=>{});}catch(e){}
   try{fetch('./v5/crash_lu_watch.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.AsOfDate){window.YHTIS_CRASH=j;render();}}).catch(()=>{});}catch(e){}
   try{fetch('./v5/backtest/health.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.Strategies){window.YHTIS_HEALTH=j;render();}}).catch(()=>{});}catch(e){}
