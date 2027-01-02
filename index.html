@@ -699,8 +699,8 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
  function strats(I){const P=I.Picks&&I.Picks.Groups?I.Picks.Groups.find(g=>g.Key==='STEADY'):null;
   const nm=r=>(r||[]).map(x=>({c:x.Code,n:x.Name}));
   return [
-   {k:'bw',t:'🚀 飆股雷達',perf:'年化 32%',dd:'回撤 -65%',p:'BW',buy:nm(I.BW&&I.BW.Buy),top:nm(I.BW&&I.BW.Top).slice(0,10),hold:I.BW&&I.BW.Holdings,mp:I.BW&&I.BW.MaxPos,note:'60 日內大漲機率'},
-   {k:'picks',t:'🛡️ 穩健組',perf:'年化 33%',dd:'回撤 -37%',p:'STEADY',buy:nm(P&&P.List),top:nm(P&&P.List),hold:null,mp:8,note:'近52週高＋多頭＋收斂＋ADX'},
+   {k:'bw',t:'🚀 飆股雷達',perf:'年化 22%',dd:'回撤 -64%',p:'BW',buy:nm(I.BW&&I.BW.Buy),top:nm(I.BW&&I.BW.Top).slice(0,10),hold:I.BW&&I.BW.Holdings,mp:I.BW&&I.BW.MaxPos,note:'60 日內大漲機率'},
+   {k:'picks',t:'🛡️ 穩健組',perf:'年化 27%',dd:'回撤 -43%',p:'STEADY',buy:nm(P&&P.List),top:nm(P&&P.List),hold:null,mp:8,note:'近52週高＋多頭＋收斂＋ADX'},
    {k:'val',t:'💎 估值選股',perf:'年化 31%',dd:'回撤 -21%',p:'VAL',buy:nm(I.Val&&I.Val.Buy),top:nm(I.Val&&I.Val.Top).slice(0,10),hold:I.Val&&I.Val.Holdings,mp:I.Val&&I.Val.MaxPos,note:'便宜＋營收轉強＋多頭',month:!(I.Val&&I.Val.SignalDay)},
    {k:'main',t:'⏱️ 中期 40 日',perf:'年化 28%',dd:'回撤 -48%',p:'MAIN',buy:nm(I.Main&&I.Main.Buy),top:nm(I.Main&&I.Main.Top).slice(0,20),hold:I.Main&&I.Main.Holdings,mp:I.Main&&I.Main.MaxPos,note:'40 日漲 ≥10% 機率'},
    {k:'long',t:'📅 長期 120 日',perf:'年化 26%',dd:'回撤 -48%',p:'LONG',buy:nm(I.Long&&I.Long.Buy),top:nm(I.Long&&I.Long.Top).slice(0,10),hold:I.Long&&I.Long.Holdings,mp:I.Long&&I.Long.MaxPos,note:'120 日漲 ≥20% 機率'}];}
@@ -735,7 +735,7 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
    '<li><b>出場</b>：照各策略規則（回落 20%、停損、持有到期），不提早、不凹單。</li>'+
    '<li><b>不擇時</b>：不因大盤漲跌減碼（回測 13 種大盤濾網都比不控制差）。</li>'+
    '<li><b>選用避險</b>：想少一點回撤，拿 20～30% 資金做 🌑暗黑放空。</li></ol>'+
-   '<div class="ov-pp">前推（2020–26，含成本滑價；2027-01 起改用官方除權息參考價重算，舊數字約高估 4 個百分點）：整套（飆股上限 10%）年化 35%、最大回撤 -24%；2024–26 回撤 -18%（不設上限 -24%）；去掉 2020 年 30%。7 年只有 2022 年虧（-14%）。回測不保證未來。</div></div>';
+   '<div class="ov-pp">前推（2020–26，含成本滑價；2027-01 修正回測程式：下市股票改為最後一天賣出、代號被新公司重用時分開，飆股和穩健數字下修）：整套（飆股上限 10%）年化 32%、最大回撤 -26%；2024–26 年化 34%、回撤 -24%；去掉 2020 年 26%；虧損年：2022 年（-15%）。<br><b>延長驗證 2010–17（建策略時沒看過的 8 年）：整套年化 7%、最大回撤 -36%，8 年虧 2 年</b>（穩健 8%、估值 8%、飆股 -19%）。長期比較實際的期待是年化個位數到十幾 %、偶爾回撤 30% 以上。回測不保證未來。</div></div>';
   const BR=window.YHTIS_BRUTAL;let brutal='';
   if(BR&&BR.Brutal){const B=BR.Brutal,Sd=BR.Steady,Bs=BR.Base;const f=v=>v==null?'—':(v>0?'+':'')+(+v).toFixed(1)+'%';
    const w=n=>n==null?'—':Math.round(n).toLocaleString('zh-TW')+' 元';
@@ -973,7 +973,7 @@ details.more{margin-top:10px;font-size:13px;color:#526175}details.more>summary{c
 <script id="YHTIS_SUBNAV_V1">
 (function(){'use strict';
  // 排序：今日總覽第一、自選第二，其後依前推檢驗年化（lab_test.py 2020–2026，含滑價 0.3%）；未做前推的放後面；第 4 欄為標示
- const SECS=[['ov','📋今日總覽','ov-card','先看這裡'],['watch','⭐自選','watch-card',''],['bw','🚀飆股雷達','bw-card','前推44%・波動大'],['picks','🛡️穩健組','picks-card','前推36%'],['val','💎估值選股','val-card','前推33%・回撤最小'],['main','⏱️中期 40日','main-card','前推28%'],['long','📅長期 120日','long-card','前推26%'],['track','📈成績','track-card','紙上追蹤'],['dark','🌑暗黑放空','dark-card','避險用'],['combo','多因子','combo-card','前推12%・參考'],['luon','短期隔日沖','luon-card','虧損・只觀察'],['more','更多資料','more-fold',''],['all','全部','','']];
+ const SECS=[['ov','📋今日總覽','ov-card','先看這裡'],['watch','⭐自選','watch-card',''],['bw','🚀飆股雷達','bw-card','前推22%・波動大'],['picks','🛡️穩健組','picks-card','前推27%'],['val','💎估值選股','val-card','前推31%・回撤最小'],['main','⏱️中期 40日','main-card','前推28%・待重驗'],['long','📅長期 120日','long-card','前推26%・待重驗'],['track','📈成績','track-card','紙上追蹤'],['dark','🌑暗黑放空','dark-card','避險用'],['combo','多因子','combo-card','前推12%・參考'],['luon','短期隔日沖','luon-card','虧損・只觀察'],['more','更多資料','more-fold',''],['all','全部','','']];
  const MORE=['timing-card','intel-card','fold-sector','fold-news','today-card','fold-v5','fold-rank','fold-market'];
  const MAIN=['ov','watch','bw','picks','val','track'];const KEY='yhtis.subnav.v2';let cur='ov';try{cur=localStorage.getItem(KEY)||'ov'}catch(e){}if(!SECS.some(x=>x[0]===cur))cur='ov';
  function moreFold(d){let f=document.getElementById('more-fold');if(!f){f=document.createElement('section');f.className='fold';f.id='more-fold';
